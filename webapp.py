@@ -804,6 +804,18 @@ def inutilizar_numeracao():
 # então sobrevivem a reload de página e a interrupções (retomar é só clicar
 # "Sincronizar" de novo — o cursor de NSU já continua de onde parou).
 
+def _manifestacao_registrada(res_manif: dict, chave: str = "") -> bool:
+    """135 = evento registrado; 573 = duplicidade de evento, ou seja, a
+    Ciência dessa nota JÁ foi registrada antes (ex: antes de um
+    "Ressincronizar do zero", que zera o marcador local, ou por outro
+    sistema). Os dois significam que o XML está liberado. Qualquer outro
+    retorno fica registrado no log com o motivo, em vez de falhar calado."""
+    cstat = res_manif.get("cStat")
+    if cstat not in ("135", "573"):
+        print(f"[manifestacao] {chave} NÃO registrada: [{cstat}] {res_manif.get('xMotivo')}", flush=True)
+    return cstat in ("135", "573")
+
+
 def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
                             cert_path: str, key_path: str,
                             chave_privada, certificado, tmp_dir: str):
@@ -824,7 +836,7 @@ def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
                     chave_privada=chave_privada, certificado=certificado,
                     tp_evento="210210",
                 )
-                if res_manif.get("cStat") == "135":
+                if _manifestacao_registrada(res_manif, chave):
                     db.marcar_dfe_manifestado(cliente_id, chave)
             except Exception as e:
                 print(f"[distribuicao] {cliente_id} falha ao manifestar {chave}: {e}", flush=True)
@@ -862,8 +874,9 @@ def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
                             chave_privada=chave_privada, certificado=certificado,
                             tp_evento="210210",
                         )
-                        item["manifestado"] = res_manif.get("cStat") == "135"
-                    except Exception:
+                        item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
+                    except Exception as e:
+                        print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
                         item["manifestado"] = False
                     time.sleep(0.5)
 
@@ -989,7 +1002,7 @@ def admin_distribuicao_manifestar():
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    if resultado.get("cStat") != "135":
+    if not _manifestacao_registrada(resultado, chave):
         return jsonify({"erro": f"[{resultado['cStat']}] {resultado['xMotivo']}"}), 502
     db.marcar_dfe_manifestado(cliente_id, chave)
     return jsonify({"ok": True})
@@ -1091,8 +1104,9 @@ def admin_distribuicao_importar_chave():
                     chave_privada=chave_privada, certificado=certificado,
                     tp_evento="210210",
                 )
-                item["manifestado"] = res_manif.get("cStat") == "135"
-            except Exception:
+                item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
+            except Exception as e:
+                print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
                 item["manifestado"] = False
 
         db.salvar_dfe_documento(cliente_id, item)
@@ -1156,8 +1170,9 @@ def admin_distribuicao_verificar_nsu():
                     chave_privada=chave_privada, certificado=certificado,
                     tp_evento="210210",
                 )
-                item["manifestado"] = res_manif.get("cStat") == "135"
-            except Exception:
+                item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
+            except Exception as e:
+                print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
                 item["manifestado"] = False
 
         db.salvar_dfe_documento(cliente_id, item)
