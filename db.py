@@ -1013,6 +1013,27 @@ def excluir_nota(nota_id: int):
             cur.execute("DELETE FROM notas WHERE id = %s", (nota_id,))
 
 
+def marcar_notas_inutilizadas(cliente_id: str, modelo: int, serie: int,
+                              nnf_ini: int, nnf_fin: int, justificativa: str = "") -> int:
+    """Marca como 'inutilizado' as notas locais dentro da faixa inutilizada
+    na SEFAZ — o número é reservado na criação da nota, então uma emissão que
+    falhou deixa a nota presa em 'erro'/'pendente' mesmo depois da baixa.
+    Nunca mexe em 'emitido'/'cancelado' (já passaram pela SEFAZ). Devolve
+    quantas notas foram atualizadas."""
+    obs = "Numeração inutilizada na SEFAZ" + (f": {justificativa}" if justificativa else "")
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE notas SET status = 'inutilizado', observacao = %s
+                   WHERE cliente_id = %s AND COALESCE(modelo, 55) = %s
+                     AND COALESCE(serie, 1) = %s
+                     AND n_nfe BETWEEN %s AND %s
+                     AND status IN ('pendente', 'erro')""",
+                (obs, cliente_id, int(modelo), int(serie), int(nnf_ini), int(nnf_fin)),
+            )
+            return cur.rowcount
+
+
 def update_nota_cancelada(nota_id: int):
     with _get_conn() as conn:
         with conn.cursor() as cur:

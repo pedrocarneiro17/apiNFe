@@ -564,9 +564,12 @@ def inutilizar_endpoint():
     if resultado.get("cStat") != "102":
         return _erro(f"Inutilização recusada [{resultado['cStat']}]: {resultado['xMotivo']}", 502, req_id)
 
-    _log(req_id, f"inutilizar OK | {nnf_ini}-{nnf_fin}")
+    notas_atualizadas = db.marcar_notas_inutilizadas(
+        emitente_id, modelo, serie, nnf_ini, nnf_fin, justificativa)
+    _log(req_id, f"inutilizar OK | {nnf_ini}-{nnf_fin} | notas atualizadas={notas_atualizadas}")
     return jsonify({"ok": True, "request_id": req_id,
-                    "cStat": resultado["cStat"], "xMotivo": resultado["xMotivo"]})
+                    "cStat": resultado["cStat"], "xMotivo": resultado["xMotivo"],
+                    "notas_atualizadas": notas_atualizadas})
 
 
 # ── DANFE / Cupom a partir da chave ───────────────────────────────

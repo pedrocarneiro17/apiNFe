@@ -50,6 +50,10 @@ class _DictCursor:
     def description(self):
         return self._cur.description
 
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
     def __enter__(self): return self
     def __exit__(self, *a): pass
 

@@ -790,8 +790,16 @@ def inutilizar_numeracao():
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
     sucesso = resultado.get("cStat") == "102"
+    # 563 = já existe inutilização dessa mesma faixa: a baixa está feita na
+    # SEFAZ, então também atualiza as notas locais (caso de quem inutilizou
+    # antes desta rotina atualizar a lista).
+    notas_atualizadas = 0
+    if resultado.get("cStat") in ("102", "563"):
+        notas_atualizadas = db.marcar_notas_inutilizadas(
+            cliente_id, modelo, serie, nnf_ini, nnf_fin, justificativa)
     return render_template("admin/inutilizar.html", clientes=clientes, hoje=hoje,
                            resultado=resultado, sucesso=sucesso,
+                           notas_atualizadas=notas_atualizadas,
                            form=request.form)
 
 

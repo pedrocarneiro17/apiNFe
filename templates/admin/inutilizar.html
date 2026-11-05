@@ -15,6 +15,9 @@
   {% if resultado %}
     <div class="alert {{ 'alert-success' if sucesso else 'alert-danger' }}">
       <strong>[{{ resultado.cStat }}]</strong> {{ resultado.xMotivo }}
+      {% if notas_atualizadas %}
+        <br>{{ notas_atualizadas }} nota(s) da lista de emissões marcada(s) como inutilizada(s).
+      {% endif %}
     </div>
   {% endif %}
 
