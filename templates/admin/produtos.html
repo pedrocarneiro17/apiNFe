@@ -4,57 +4,62 @@
 {% block page_title %}Produtos{% endblock %}
 {% block page_subtitle %}Catálogo de produtos pré-cadastrados para agilizar a emissão{% endblock %}
 
-{% block content %}
-<div style="display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap">
+{% block head %}
+<style>
+  tbody tr.lin { cursor: pointer; }
+  .tipo-nome { font-weight: 600; color: var(--primary); white-space: nowrap; }
+  .dlg.larga { max-width: 720px; }
+  .dlg-form-acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .nota-campo { font-size: 12px; color: var(--muted-fg); margin-top: 6px; }
+  .topo-lista { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .topo-lista .total { font-size: 12px; color: var(--muted-fg); }
+  .topo-lista .btn { margin-left: auto; }
+</style>
+{% endblock %}
 
-  <!-- Lista -->
-  <div style="flex:2;min-width:340px">
-    <div class="card">
-      <div class="card-title">
-        Produtos cadastrados
-        <button class="btn btn-primary btn-sm" onclick="novoProduto()">
-          <i class="ti ti-plus"></i> Novo
-        </button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Código</th><th>Descrição</th><th>NCM</th>
-              <th>CFOP</th><th>Unid.</th><th>Preço</th><th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for p in produtos %}
-            <tr>
-              <td style="font-weight:600;white-space:nowrap">{{ p.codigo }}</td>
-              <td>{{ p.descricao }}</td>
-              <td style="color:var(--muted);font-size:.78rem">{{ p.ncm }}</td>
-              <td>{{ p.cfop }}</td>
-              <td>{{ p.unidade }}</td>
-              <td>R$ {{ '%.2f'|format(p.preco|float) }}</td>
-              <td>
-                <button class="btn btn-outline btn-sm" onclick="editarProduto({{ p | tojson | forceescape }})">
-                  <i class="ti ti-pencil"></i>
-                </button>
-                <button class="btn btn-danger btn-sm" onclick="excluirProduto({{ p.id }})">
-                  <i class="ti ti-trash"></i>
-                </button>
-              </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="7" class="empty">Nenhum produto cadastrado.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+{% block content %}
+<div class="topo-lista">
+  <span class="total">{{ produtos|length }} {{ 'produto' if produtos|length == 1 else 'produtos' }}</span>
+  <button class="btn btn-primary btn-sm" onclick="novoProduto()"><i class="ti ti-plus"></i> Novo produto</button>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Código</th><th>Descrição</th><th>NCM</th><th>CFOP</th><th>Unid.</th><th>Preço</th></tr>
+    </thead>
+    <tbody>
+      {% for p in produtos %}
+      <tr class="lin" onclick="editarProduto({{ p | tojson | forceescape }})">
+        <td class="tipo-nome">{{ p.codigo }}</td>
+        <td>{{ p.descricao }}</td>
+        <td style="font-size:13px;color:var(--muted-fg)">{{ p.ncm }}</td>
+        <td>{{ p.cfop }}</td>
+        <td>{{ p.unidade }}</td>
+        <td>R$ {{ '%.2f'|format(p.preco|float) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">Nenhum produto cadastrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Registro do produto (novo / edição) -->
+<div id="modal-produto" class="dlg-fundo">
+  <div class="dlg larga">
+    <div class="dlg-cab">
+      <h2 id="form-titulo">Novo Produto</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <details class="mais-acoes" id="pr-mais-acoes" style="display:none">
+          <summary class="btn btn-outline btn-sm"><i class="ti ti-dots"></i> Mais ações</summary>
+          <div class="mais-acoes-lista">
+            <button type="button" class="perigo" onclick="excluirProduto(document.getElementById('f-pid').value)"><i class="ti ti-trash"></i>Excluir produto</button>
+          </div>
+        </details>
+        <button type="button" class="dlg-fechar" onclick="fecharProduto()" aria-label="Fechar">&times;</button>
       </div>
     </div>
-  </div>
-
-  <!-- Formulário -->
-  <div style="flex:1;min-width:300px">
-    <div class="card">
-      <div class="card-title" id="form-titulo">Novo Produto</div>
       <form id="form-produto">
         <input type="hidden" name="produto_id" id="f-pid">
 
@@ -114,7 +119,7 @@
               <option value="isento">Isento — CSOSN 400 / CST 40</option>
               <option value="nao_tributado">Não tributado — CSOSN 400 / CST 41</option>
             </select>
-            <div style="font-size:.72rem;color:var(--muted-fg);margin-top:.3rem">
+            <div class="nota-campo">
               Grava o código certo pros dois regimes — a nota usa CSOSN se o
               emitente for Simples Nacional, ou CST se for Regime Normal.
             </div>
@@ -155,14 +160,13 @@
           </div>
         </div>
 
-        <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:.75rem">
-          <button type="button" class="btn btn-outline" onclick="novoProduto()">Limpar</button>
+        <div class="dlg-form-acoes">
+          <button type="button" class="btn btn-outline" onclick="fecharProduto()">Cancelar</button>
           <button type="submit" class="btn btn-primary">
             <i class="ti ti-device-floppy"></i> Salvar
           </button>
         </div>
       </form>
-    </div>
   </div>
 </div>
 
@@ -200,7 +204,10 @@ function novoProduto() {
   document.getElementById('f-pid').value = '';
   document.getElementById('form-titulo').textContent = 'Novo Produto';
   alternarRegime();
+  document.getElementById('pr-mais-acoes').style.display = 'none';
+  document.getElementById('modal-produto').style.display = 'block';
 }
+function fecharProduto() { document.getElementById('modal-produto').style.display = 'none'; }
 
 function editarProduto(p) {
   document.getElementById('form-titulo').textContent = 'Editar: ' + p.codigo;
@@ -223,6 +230,9 @@ function editarProduto(p) {
     document.querySelector('[name=cst_icms]').value = p.cst_icms || '00';
   }
   document.querySelector('[name=p_icms]').value   = p.p_icms || 12;
+  document.getElementById('pr-mais-acoes').style.display = '';
+  document.getElementById('pr-mais-acoes').open = false;
+  document.getElementById('modal-produto').style.display = 'block';
 }
 
 document.getElementById('form-produto').addEventListener('submit', async e => {

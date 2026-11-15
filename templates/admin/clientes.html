@@ -4,53 +4,61 @@
 {% block page_title %}Emitentes{% endblock %}
 {% block page_subtitle %}Cadastro de empresas emissoras (CNPJ, certificado A1, endereço fiscal){% endblock %}
 
-{% block content %}
-<div style="display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap">
+{% block head %}
+<style>
+  tbody tr.lin { cursor: pointer; }
+  .tipo-nome { font-weight: 600; color: var(--primary); }
+  .dlg.larga { max-width: 760px; }
+  .dlg-form-acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .nota-campo { font-size: 12px; color: var(--muted-fg); margin: -8px 0 16px; }
+  .topo-lista { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .topo-lista .total { font-size: 12px; color: var(--muted-fg); }
+  .topo-lista .btn { margin-left: auto; }
+</style>
+{% endblock %}
 
-  <!-- Lista -->
-  <div style="flex:1;min-width:300px">
-    <div class="card">
-      <div class="card-title">
-        Emitentes cadastrados
-        <button class="btn btn-primary btn-sm" onclick="novoEmitente()">
-          <i class="ti ti-plus"></i> Novo
-        </button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>ID</th><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th><th>Ações</th></tr>
-          </thead>
-          <tbody>
-            {% for c in clientes %}
-            <tr>
-              <td style="font-weight:600">{{ c.id }}</td>
-              <td>{{ c.razao_social }}</td>
-              <td style="font-size:.78rem;color:var(--muted)">{{ c.cnpj }}</td>
-              <td>{{ c.uf }}</td>
-              <td>{{ c.crt }}</td>
-              <td>
-                <button class="btn btn-outline btn-sm" onclick="editarEmitente({{ c | tojson | forceescape }})">
-                  <i class="ti ti-pencil"></i>
-                </button>
-                <button class="btn btn-danger btn-sm" onclick="excluirEmitente('{{ c.id }}')">
-                  <i class="ti ti-trash"></i>
-                </button>
-              </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="6" class="empty">Nenhum emitente cadastrado.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+{% block content %}
+<div class="topo-lista">
+  <span class="total">{{ clientes|length }} {{ 'emitente' if clientes|length == 1 else 'emitentes' }}</span>
+  <button class="btn btn-primary btn-sm" onclick="novoEmitente()"><i class="ti ti-plus"></i> Novo emitente</button>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th></tr>
+    </thead>
+    <tbody>
+      {% for c in clientes %}
+      <tr class="lin" onclick="editarEmitente({{ c | tojson | forceescape }})">
+        <td class="tipo-nome">{{ c.id }}</td>
+        <td>{{ c.razao_social }}</td>
+        <td style="font-size:13px;color:var(--muted-fg)">{{ c.cnpj }}</td>
+        <td>{{ c.uf }}</td>
+        <td>{{ c.crt }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">Nenhum emitente cadastrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Registro do emitente (novo / edição) -->
+<div id="form-card" class="dlg-fundo">
+  <div class="dlg larga">
+    <div class="dlg-cab">
+      <h2 id="form-titulo">Novo Emitente</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <details class="mais-acoes" id="em-mais-acoes" style="display:none">
+          <summary class="btn btn-outline btn-sm"><i class="ti ti-dots"></i> Mais ações</summary>
+          <div class="mais-acoes-lista">
+            <button type="button" class="perigo" onclick="excluirEmitente(document.getElementById('f-id').value)"><i class="ti ti-trash"></i>Excluir emitente</button>
+          </div>
+        </details>
+        <button type="button" class="dlg-fechar" onclick="fecharEmitente()" aria-label="Fechar">&times;</button>
       </div>
     </div>
-  </div>
-
-  <!-- Formulário -->
-  <div style="flex:1;min-width:340px">
-    <div class="card" id="form-card">
-      <div class="card-title" id="form-titulo">Novo Emitente</div>
       <form id="form-emitente">
         <input type="hidden" name="id" id="f-id">
 
@@ -158,7 +166,7 @@
           <label>Senha do Certificado</label>
           <input type="password" name="senha_certificado" id="f-cert-senha" autocomplete="new-password">
         </div>
-        <div style="font-size:.75rem;color:var(--muted);margin-top:-.4rem;margin-bottom:.8rem">
+        <div class="nota-campo">
           Deixe em branco para manter a senha atual ao editar.
         </div>
 
@@ -173,18 +181,17 @@
             <input type="password" name="csc" id="f-csc" autocomplete="new-password">
           </div>
         </div>
-        <div style="font-size:.75rem;color:var(--muted);margin-top:-.4rem;margin-bottom:.8rem">
+        <div class="nota-campo">
           Obtido no portal da SEFAZ do estado. Necessário apenas para emitir NFC-e (modelo 65). Deixe em branco para manter o valor atual ao editar.
         </div>
 
-        <div style="display:flex;gap:.75rem;justify-content:flex-end">
-          <button type="button" class="btn btn-outline" onclick="limparForm()">Cancelar</button>
+        <div class="dlg-form-acoes">
+          <button type="button" class="btn btn-outline" onclick="fecharEmitente()">Cancelar</button>
           <button type="submit" class="btn btn-primary">
             <i class="ti ti-device-floppy"></i> Salvar
           </button>
         </div>
       </form>
-    </div>
   </div>
 </div>
 
@@ -218,7 +225,10 @@ function novoEmitente() {
   limparForm();
   document.getElementById('form-titulo').textContent = 'Novo Emitente';
   document.getElementById('f-id-edit').readOnly = false;
+  document.getElementById('em-mais-acoes').style.display = 'none';
+  document.getElementById('form-card').style.display = 'block';
 }
+function fecharEmitente() { document.getElementById('form-card').style.display = 'none'; }
 
 function editarEmitente(c) {
   document.getElementById('form-titulo').textContent = 'Editar: ' + c.id;
@@ -244,7 +254,9 @@ function editarEmitente(c) {
   document.getElementById('f-idcsc').value    = c.id_csc || '';
   document.getElementById('f-cert-senha').value = '';
   document.getElementById('f-csc').value = '';
-  document.getElementById('form-card').scrollIntoView({behavior:'smooth'});
+  document.getElementById('em-mais-acoes').style.display = '';
+  document.getElementById('em-mais-acoes').open = false;
+  document.getElementById('form-card').style.display = 'block';
 }
 
 function limparForm() {

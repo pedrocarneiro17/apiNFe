@@ -9,8 +9,7 @@
   <div class="card-title">Gerar Arquivo EFD-ICMS/IPI</div>
 
   {% if erro %}
-    <div style="background:#fef2f2;border:1px solid #f5c6c6;color:#a2242b;
-                border-radius:6px;padding:.7rem 1rem;margin-bottom:1rem;font-size:.85rem">
+    <div class="alert alert-danger">
       {{ erro }}
     </div>
   {% endif %}
@@ -51,8 +50,7 @@
       </div>
     </div>
 
-    <div style="background:#f0f7ff;border:1px solid #bfdbfe;border-radius:8px;
-                padding:.85rem 1rem;margin-bottom:1.25rem;font-size:.82rem;color:#1e40af">
+    <div class="aviso-info">
       <strong>Como usar:</strong> Baixe o arquivo <code>.txt</code> gerado e abra no
       <strong>PVA SPED Fiscal</strong> (Programa Validador e Assinador da Receita Federal)
       para validar, assinar com certificado digital e transmitir.
@@ -77,7 +75,7 @@
       <tr><td><strong>9</strong></td><td>Controle de registros e encerramento</td></tr>
     </tbody>
   </table>
-  <p style="font-size:.78rem;color:var(--muted);margin-top:.75rem">
+  <p class="nota-campo" style="margin:12px 0 0">
     Somente notas com status <strong>emitido</strong> são incluídas no arquivo.
   </p>
 </div>
