@@ -1,173 +1,172 @@
 {% extends "base.html" %}
-{% block title %}Notas Fiscais — Emissor NF Eletrônica{% endblock %}
+{% block title %}Notas Fiscais — Emissor Fiscal{% endblock %}
 {% block nav_notas %}active{% endblock %}
 {% block page_title %}Notas Fiscais Eletrônicas{% endblock %}
 {% block page_subtitle %}Modelos 55 e 65 — Layout 4.00{% endblock %}
 
+{% block head %}
+<style>
+  .topo-lista { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .topo-lista .espaco { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .resumo { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted-fg); }
+  .resumo b { font-family: 'Space Grotesk', sans-serif; font-size: 1.25rem; color: var(--foreground); margin-right: 6px; }
+
+  table.tabela-notas { table-layout: fixed; }
+  table.tabela-notas td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.tabela-notas td.wrap { white-space: normal; }
+  table.tabela-notas td.acoes-celula { overflow: visible; text-align: right; }
+  table.tabela-notas td .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  tbody tr.lin { cursor: pointer; }
+  .modelo { display: inline-flex; margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--primary); background: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
+  .tipo-nome { font-weight: 600; color: var(--primary); }
+  .obs-erro-linha { font-size: 12px; color: var(--err-text); background: var(--err-bg); border-radius: 12px; padding: 8px 12px; white-space: normal; word-break: break-word; }
+
+  .dados { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; }
+  .dados .rot { font-size: 12px; color: var(--muted-fg); margin-bottom: 2px; }
+  .dados .val { font-size: 14px; font-weight: 600; word-break: break-word; }
+  .dados .cheia { grid-column: 1 / -1; }
+  .mais-acoes-modal { margin-left: auto; }
+
+  @media (max-width: 1023px) {
+    table.tabela-notas, table.tabela-notas thead, table.tabela-notas tbody, table.tabela-notas tr, table.tabela-notas td { display: block; width: 100%; }
+    table.tabela-notas thead { display: none; }
+    table.tabela-notas tr.lin { border: 1px solid var(--border); border-radius: var(--raio-cartao); padding: 12px; margin-bottom: 8px; }
+    table.tabela-notas tr.lin td { border: 0; padding: 3px 0; white-space: normal; text-align: left; }
+    table.tabela-notas tr.lin td:before { content: attr(data-rot); display: inline-block; min-width: 96px; font-size: 12px; color: var(--muted-fg); }
+    table.tabela-notas tr.lin td.acoes-celula { padding-top: 10px; text-align: left; }
+    table.tabela-notas tr.lin td.acoes-celula:before, table.tabela-notas tr.lin td[data-rot=""]:before { content: none; }
+    table.tabela-notas tr.obs { display: block; margin: -4px 0 8px; }
+    table.tabela-notas tr.obs td { display: block; padding: 0; }
+    .dados { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="card">
-  <div class="card-title">
-    <span>Filtros</span>
-  </div>
-  <form method="GET" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:flex-end">
-    <div class="form-group" style="margin:0;min-width:200px">
-      <label>Emitente</label>
-      <select name="cliente_id">
-        <option value="">Todos</option>
-        {% for c in clientes %}
-          <option value="{{ c.id }}" {% if filtro_cliente == c.id %}selected{% endif %}>{{ c.id }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="form-group" style="margin:0;min-width:160px">
-      <label>Status</label>
-      <select name="status">
-        <option value="">Todos</option>
-        <option value="pendente"  {% if filtro_status=='pendente'  %}selected{% endif %}>Pendente</option>
-        <option value="emitindo"  {% if filtro_status=='emitindo'  %}selected{% endif %}>Emitindo</option>
-        <option value="emitido"   {% if filtro_status=='emitido'   %}selected{% endif %}>Emitido</option>
-        <option value="cancelado" {% if filtro_status=='cancelado' %}selected{% endif %}>Cancelado</option>
-        <option value="inutilizado" {% if filtro_status=='inutilizado' %}selected{% endif %}>Inutilizado</option>
-        <option value="erro"      {% if filtro_status=='erro'      %}selected{% endif %}>Erro</option>
-      </select>
-    </div>
-    <div class="form-group" style="margin:0;min-width:150px">
-      <label>De</label>
-      <input type="date" name="data_ini" value="{{ filtro_data_ini }}">
-    </div>
-    <div class="form-group" style="margin:0;min-width:150px">
-      <label>Até</label>
-      <input type="date" name="data_fim" value="{{ filtro_data_fim }}">
-    </div>
-    <button type="submit" class="btn btn-outline btn-sm">Filtrar</button>
+<form method="GET" id="form-filtros" class="filtros">
+  <label class="pilula {% if filtro_cliente %}ativa{% endif %}"><span>Emitente</span>
+    <select name="cliente_id" onchange="this.form.submit()">
+      <option value="">Todos</option>
+      {% for c in clientes %}
+        <option value="{{ c.id }}" {% if filtro_cliente == c.id %}selected{% endif %}>{{ c.id }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="pilula {% if filtro_status %}ativa{% endif %}"><span>Status</span>
+    <select name="status" onchange="this.form.submit()">
+      <option value="">Todos</option>
+      <option value="pendente"    {% if filtro_status=='pendente'    %}selected{% endif %}>Pendente</option>
+      <option value="emitindo"    {% if filtro_status=='emitindo'    %}selected{% endif %}>Emitindo</option>
+      <option value="emitido"     {% if filtro_status=='emitido'     %}selected{% endif %}>Emitido</option>
+      <option value="cancelado"   {% if filtro_status=='cancelado'   %}selected{% endif %}>Cancelado</option>
+      <option value="inutilizado" {% if filtro_status=='inutilizado' %}selected{% endif %}>Inutilizado</option>
+      <option value="erro"        {% if filtro_status=='erro'        %}selected{% endif %}>Erro</option>
+    </select>
+  </label>
+  <label class="pilula {% if filtro_data_ini %}ativa{% endif %}"><span>De</span>
+    <input type="date" name="data_ini" value="{{ filtro_data_ini }}" onchange="this.form.submit()">
+  </label>
+  <label class="pilula {% if filtro_data_fim %}ativa{% endif %}"><span>Até</span>
+    <input type="date" name="data_fim" value="{{ filtro_data_fim }}" onchange="this.form.submit()">
+  </label>
+  {% if filtro_cliente or filtro_status or filtro_data_ini or filtro_data_fim %}
     <a href="/admin/notas" class="btn btn-outline btn-sm">Limpar</a>
-    <div style="display:flex;gap:.5rem;margin-left:auto">
-      <a href="/admin/notas/nova" class="btn btn-primary btn-sm">
-        <i class="ti ti-plus"></i> Nova NF-e
-      </a>
-      <a href="/admin/nfce/nova" class="btn btn-sm" style="background:#7c3aed;color:#fff">
-        <i class="ti ti-receipt"></i> Nova NFC-e
-      </a>
+  {% endif %}
+  <span class="total">{{ totais.quantidade }} {{ 'nota' if totais.quantidade == 1 else 'notas' }}</span>
+</form>
+
+<div class="topo-lista">
+  <div class="resumo">
+    <span><b>R$ {{ '%.2f'|format(totais.total_valor) }}</b>{% if filtro_status %}valor somado ({{ filtro_status }}){% else %}valor somado no período{% endif %}</span>
+  </div>
+  <div class="espaco">
+    <a class="btn btn-outline btn-sm"
+       href="/admin/notas/baixar-lote?cliente_id={{ filtro_cliente }}&data_ini={{ filtro_data_ini }}&data_fim={{ filtro_data_fim }}">
+      <i class="ti ti-download"></i> Baixar XML em lote (ZIP)
+    </a>
+    <a href="/admin/notas/nova" class="btn btn-primary btn-sm"><i class="ti ti-plus"></i> Nova NF-e</a>
+    <a href="/admin/nfce/nova" class="btn btn-primary btn-sm"><i class="ti ti-plus"></i> Nova NFC-e</a>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table class="tabela-notas">
+    <thead>
+      <tr>
+        <th style="width:4%">#</th>
+        <th style="width:20%">Emitente</th>
+        <th style="width:17%">nNF / Série</th>
+        <th style="width:18%">Destinatário</th>
+        <th style="width:13%">Valor</th>
+        <th style="width:13%">Status</th>
+        <th style="width:15%"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for n in notas %}
+      <tr id="row-{{ n.id }}" class="lin" data-abrir="{{ n.id }}"
+          data-nota='{{ {"id": n.id, "emitente": (n.razao_social or n.cliente_id), "modelo": (n.modelo or 55), "nnf": ("%09d"|format(n.n_nfe)), "serie": n.serie, "dest": (n.xNome_dest or ""), "valor": ("%.2f"|format(n.v_nf|float)), "status": n.status, "chave": (n.chave or ""), "obs": (n.observacao or "")}|tojson|forceescape }}'>
+        <td data-rot="#" style="color:var(--muted-fg);font-size:12px">{{ n.id }}</td>
+        <td data-rot="Emitente" class="wrap tipo-nome">{{ n.razao_social or n.cliente_id }}<span class="modelo">{{ n.modelo or 55 }}</span></td>
+        <td data-rot="nNF / Série">{{ '%09d'|format(n.n_nfe) }} / {{ n.serie }}</td>
+        <td data-rot="Destinatário">{{ n.xNome_dest or '—' }}</td>
+        <td data-rot="Valor">R$ {{ '%.2f'|format(n.v_nf|float) }}</td>
+        <td data-rot="Status"><span class="badge badge-{{ n.status }}" id="badge-{{ n.id }}">{{ n.status }}</span></td>
+        <td data-rot="" class="acoes-celula">
+          {% if n.status == 'pendente' %}
+            <button type="button" class="btn btn-primary btn-sm" data-action="emitir" data-id="{{ n.id }}"><i class="ti ti-send"></i> Emitir</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% if n.status == 'erro' and n.observacao %}
+      <tr class="obs" id="obs-{{ n.id }}"><td></td><td colspan="6" style="padding-top:0;white-space:normal;overflow:visible"><div class="obs-erro-linha">{{ n.observacao }}</div></td></tr>
+      {% endif %}
+      {% else %}
+      <tr><td colspan="7" class="empty">Nenhuma nota encontrada.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Registro da nota -->
+<div id="modal-nota" class="dlg-fundo">
+  <div class="dlg">
+    <div class="dlg-cab">
+      <h2 id="mn-titulo">Nota</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <details class="mais-acoes mais-acoes-modal" id="mn-mais-acoes">
+          <summary class="btn btn-outline btn-sm"><i class="ti ti-dots"></i> Mais ações</summary>
+          <div class="mais-acoes-lista" id="mn-mais-acoes-lista"></div>
+        </details>
+        <button type="button" class="dlg-fechar" onclick="fecharModalNota()" aria-label="Fechar">&times;</button>
+      </div>
     </div>
-  </form>
+    <div class="dados" id="mn-dados"></div>
+  </div>
 </div>
 
-<div class="card" style="display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap">
-  <div>
-    <div style="font-size:.72rem;color:var(--muted-fg)">
-      {% if filtro_status %}Total ({{ filtro_status }}){% else %}Total emitido no período{% endif %}
+<!-- Cancelamento -->
+<div id="modal-cancelar" class="dlg-fundo">
+  <div class="dlg" style="max-width:460px">
+    <div class="dlg-cab">
+      <h2>Cancelar NF-e</h2>
+      <button type="button" class="dlg-fechar" onclick="fecharModal()" aria-label="Fechar">&times;</button>
     </div>
-    <div style="font-size:1.1rem;font-weight:700">{{ totais.quantidade }} nota(s)</div>
-  </div>
-  <div>
-    <div style="font-size:.72rem;color:var(--muted-fg)">Valor somado</div>
-    <div style="font-size:1.1rem;font-weight:700">R$ {{ '%.2f'|format(totais.total_valor) }}</div>
-  </div>
-  <a class="btn btn-outline btn-sm" style="margin-left:auto"
-     href="/admin/notas/baixar-lote?cliente_id={{ filtro_cliente }}&data_ini={{ filtro_data_ini }}&data_fim={{ filtro_data_fim }}">
-    <i class="ti ti-download"></i> Baixar XML em lote (ZIP)
-  </a>
-</div>
-
-<div class="card">
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Emitente</th>
-          <th>nNF / Série</th>
-          <th>Destinatário</th>
-          <th>Valor</th>
-          <th>Status</th>
-          <th>Chave</th>
-          <th>Ações</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for n in notas %}
-        <tr id="row-{{ n.id }}">
-          <td style="color:var(--muted);font-size:.75rem">{{ n.id }}</td>
-          <td>
-            {{ n.razao_social or n.cliente_id }}
-            <span style="font-size:.65rem;background:{% if n.modelo==65 %}#7c3aed{% else %}#1a5c96{% endif %};color:#fff;border-radius:4px;padding:1px 5px;margin-left:4px">
-              {{ n.modelo or 55 }}
-            </span>
-          </td>
-          <td>{{ '%09d'|format(n.n_nfe) }} / {{ n.serie }}</td>
-          <td>{{ n.xNome_dest or '—' }}</td>
-          <td>R$ {{ '%.2f'|format(n.v_nf|float) }}</td>
-          <td>
-            <span class="badge badge-{{ n.status }}" id="badge-{{ n.id }}">{{ n.status }}</span>
-          </td>
-          <td style="font-size:.72rem;color:var(--text);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-            {{ n.chave or '—' }}
-          </td>
-          <td>
-            <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-              {% if n.status == 'pendente' %}
-                <button class="btn btn-success btn-sm" onclick="emitir({{ n.id }}, this)">
-                  <i class="ti ti-send"></i> Emitir
-                </button>
-              {% endif %}
-              {% if n.status == 'erro' %}
-                <button class="btn btn-warning btn-sm" onclick="reiniciar({{ n.id }})">
-                  <i class="ti ti-refresh"></i> Reiniciar
-                </button>
-              {% endif %}
-              {% if n.status == 'emitido' %}
-                {% if n.modelo == 65 %}
-                <a href="/admin/notas/{{ n.id }}/cupom" target="_blank" class="btn btn-outline btn-sm" title="Cupom NFC-e">
-                  <i class="ti ti-receipt"></i> Cupom
-                </a>
-                {% else %}
-                <a href="/admin/notas/{{ n.id }}/pdf" target="_blank" class="btn btn-outline btn-sm" title="DANFE PDF">
-                  <i class="ti ti-file-type-pdf"></i> PDF
-                </a>
-                {% endif %}
-                <a href="/admin/notas/{{ n.id }}/xml" class="btn btn-outline btn-sm" title="Download XML">
-                  <i class="ti ti-download"></i> XML
-                </a>
-                <button class="btn btn-danger btn-sm" onclick="cancelar({{ n.id }})">
-                  <i class="ti ti-x"></i> Cancelar
-                </button>
-              {% endif %}
-              {% if n.status in ('pendente', 'erro') %}
-                <button class="btn btn-danger btn-sm" onclick="excluir({{ n.id }})">
-                  <i class="ti ti-trash"></i>
-                </button>
-              {% endif %}
-              {% if n.observacao %}
-                <span title="{{ n.observacao }}" style="cursor:help;color:var(--danger);font-size:1.1rem">⚠</span>
-              {% endif %}
-            </div>
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="8" class="empty">Nenhuma nota encontrada.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<!-- Modal cancelamento -->
-<div id="modal-cancelar" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;align-items:center;justify-content:center">
-  <div style="background:#fff;border-radius:10px;padding:1.75rem;width:100%;max-width:420px;margin:1rem">
-    <div style="font-weight:700;font-size:1rem;margin-bottom:1rem">Cancelar NF-e</div>
     <input type="hidden" id="cancel-nota-id">
     <div class="form-group">
       <label>Justificativa (mín. 15 caracteres)</label>
       <textarea id="cancel-just" rows="3" placeholder="Descreva o motivo do cancelamento..."></textarea>
     </div>
-    <div style="display:flex;gap:.75rem;justify-content:flex-end">
-      <button class="btn btn-outline" onclick="fecharModal()">Cancelar</button>
-      <button class="btn btn-danger" onclick="confirmarCancelamento()">Confirmar</button>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-outline" onclick="fecharModal()">Voltar</button>
+      <button class="btn btn-danger" onclick="confirmarCancelamento()">Cancelar nota</button>
     </div>
   </div>
 </div>
 
 <script>
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
 async function emitir(id, btn) {
   if (!confirm('Emitir NF-e #' + id + ' na SEFAZ?')) return;
   btn.disabled = true;
@@ -207,7 +206,8 @@ async function reiniciar(id) {
 async function excluir(id) {
   if (!confirm('Excluir nota #' + id + '?')) return;
   await fetch('/admin/notas/' + id + '/excluir', { method: 'POST' });
-  document.getElementById('row-' + id).remove();
+  const r = document.getElementById('row-' + id); if (r) r.remove();
+  const o = document.getElementById('obs-' + id); if (o) o.remove();
 }
 
 let _cancelId = null;
@@ -215,12 +215,9 @@ function cancelar(id) {
   _cancelId = id;
   document.getElementById('cancel-nota-id').value = id;
   document.getElementById('cancel-just').value = '';
-  const m = document.getElementById('modal-cancelar');
-  m.style.display = 'flex';
+  document.getElementById('modal-cancelar').style.display = 'block';
 }
-function fecharModal() {
-  document.getElementById('modal-cancelar').style.display = 'none';
-}
+function fecharModal() { document.getElementById('modal-cancelar').style.display = 'none'; }
 async function confirmarCancelamento() {
   const just = document.getElementById('cancel-just').value.trim();
   if (just.length < 15) { alert('Justificativa muito curta (mín. 15 caracteres).'); return; }
@@ -234,5 +231,73 @@ async function confirmarCancelamento() {
   if (data.ok) { alert('Cancelamento enviado à SEFAZ.'); location.reload(); }
   else alert('Erro: ' + data.erro);
 }
+
+/* Registro da nota: a linha abre os dados; as ações ficam em "Mais ações" (mesmas funções e confirmações). */
+function abrirNota(n) {
+  document.getElementById('mn-titulo').textContent = 'Nota #' + n.id + ' — ' + (n.modelo === 65 ? 'NFC-e' : 'NF-e');
+  const campo = (rot, val, cheia) => `<div class="${cheia ? 'cheia' : ''}"><div class="rot">${rot}</div><div class="val">${val}</div></div>`;
+  document.getElementById('mn-dados').innerHTML =
+    campo('Emitente', esc(n.emitente)) +
+    campo('Status', `<span class="badge badge-${esc(n.status)}">${esc(n.status)}</span>`) +
+    campo('nNF / Série', esc(n.nnf) + ' / ' + esc(n.serie)) +
+    campo('Valor', 'R$ ' + esc(n.valor)) +
+    campo('Destinatário', esc(n.dest) || '—', true) +
+    campo('Chave de acesso', esc(n.chave) || '—', true) +
+    (n.obs ? campo('Observação', esc(n.obs), true) : '');
+  const it = [];
+  const b = (acao, ico, rot, extra) => `<button type="button" data-macao="${acao}" data-id="${n.id}" class="${extra || ''}"><i class="ti ti-${ico}"></i>${rot}</button>`;
+  if (n.status === 'pendente') it.push(b('emitir', 'send', 'Emitir agora'));
+  if (n.status === 'erro') it.push(b('reiniciar', 'refresh', 'Reiniciar'));
+  if (n.status === 'emitido') {
+    it.push(n.modelo === 65
+      ? `<a href="/admin/notas/${n.id}/cupom" target="_blank"><i class="ti ti-receipt"></i>Cupom NFC-e</a>`
+      : `<a href="/admin/notas/${n.id}/pdf" target="_blank"><i class="ti ti-file-type-pdf"></i>DANFE (PDF)</a>`);
+    it.push(`<a href="/admin/notas/${n.id}/xml"><i class="ti ti-download"></i>Baixar XML</a>`);
+    it.push(b('cancelar', 'x', 'Cancelar nota', 'perigo'));
+  }
+  if (n.status === 'pendente' || n.status === 'erro') it.push(b('excluir', 'trash', 'Excluir nota', 'perigo'));
+  document.getElementById('mn-mais-acoes-lista').innerHTML = it.join('');
+  document.getElementById('mn-mais-acoes').style.display = it.length ? '' : 'none';
+  document.getElementById('mn-mais-acoes').open = false;
+  document.getElementById('modal-nota').style.display = 'block';
+}
+function fecharModalNota() { document.getElementById('modal-nota').style.display = 'none'; }
+
+document.getElementById('mn-mais-acoes-lista').addEventListener('click', async function(e) {
+  const bt = e.target.closest('button[data-macao]');
+  if (!bt) return;
+  e.preventDefault();
+  const id = parseInt(bt.dataset.id), acao = bt.dataset.macao;
+  document.getElementById('mn-mais-acoes').open = false;
+  if (acao === 'cancelar') { fecharModalNota(); cancelar(id); return; }
+  if (acao === 'emitir') {
+    const lin = document.querySelector('#row-' + id + ' button[data-action="emitir"]');
+    fecharModalNota();
+    if (lin) emitir(id, lin);
+    return;
+  }
+  fecharModalNota();
+  if (acao === 'reiniciar') await reiniciar(id);
+  else if (acao === 'excluir') await excluir(id);
+});
+
+document.querySelector('.tabela-notas tbody').addEventListener('click', function(e) {
+  const bt = e.target.closest('button[data-action]');
+  if (bt) { e.preventDefault(); e.stopPropagation(); emitir(parseInt(bt.dataset.id), bt); return; }
+  if (e.target.closest('a')) return;
+  const lin = e.target.closest('tr[data-abrir]');
+  if (lin) { try { abrirNota(JSON.parse(lin.dataset.nota)); } catch (err) {} }
+});
+
+// Fecha só se o clique começou e terminou no fundo.
+['modal-nota', 'modal-cancelar'].forEach(function(idm) {
+  let comecouNoFundo = false;
+  const m = document.getElementById(idm);
+  m.addEventListener('mousedown', function(e) { comecouNoFundo = (e.target === m); });
+  m.addEventListener('click', function(e) {
+    const ok = (e.target === m) && comecouNoFundo; comecouNoFundo = false;
+    if (ok) m.style.display = 'none';
+  });
+});
 </script>
 {% endblock %}

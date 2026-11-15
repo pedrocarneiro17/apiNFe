@@ -4,87 +4,123 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Login — Emissor Fiscal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --primary: #153259; --accent: #a2242b; --border: #dde1e7; }
+    :root {
+      --primary: hsl(214 62% 22%);
+      --foreground: hsl(215 21% 11%);
+      --muted-fg: hsl(214 13% 35%);
+      --border: hsl(213 16% 87%);
+      --input: hsl(215 11% 56%);
+      --err-bg: hsl(4 100% 95%); --err-text: hsl(351 97% 25%); --err-border: hsl(4 98% 82%);
+      --marca: hsl(356 67% 38%);
+      --gradiente-lado: linear-gradient(160deg, hsl(215 44% 28%), hsl(214 62% 22%) 55%, hsl(213 62% 17%));
+      --gradiente-botao: linear-gradient(135deg, hsl(213 60% 28%), hsl(213 62% 17%));
+    }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      background: linear-gradient(135deg, #153259 0%, #234e83 50%, #a2242b 100%);
+      font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+      font-size: 14px; color: var(--foreground); background: #fff; min-height: 100vh;
+      display: grid; grid-template-columns: 52% 48%;
     }
-    .card {
-      background: #fff; border-radius: 12px;
-      box-shadow: 0 8px 32px rgba(0,0,0,.25);
-      padding: 2.75rem 2.25rem; width: 100%; max-width: 380px;
+    h1, h2 { font-family: 'Space Grotesk', sans-serif; }
+
+    /* Lado marinho com os arcos da identidade */
+    .lado {
+      position: relative; overflow: hidden; background: var(--gradiente-lado); color: #fff;
+      padding: 48px; display: flex; flex-direction: column; justify-content: space-between;
     }
-    .brand {
-      display: flex; align-items: center; gap: 10px; margin-bottom: 1.5rem;
+    .lado .marca { display: flex; align-items: center; gap: 12px; }
+    .lado .marca img { width: 44px; height: 44px; border-radius: 12px; background: #fff; padding: 4px; }
+    .lado .marca span { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: .14em; }
+    .lado h1 { color: #fff; font-size: 40px; line-height: 1.1; margin-bottom: 14px; }
+    .lado p.lead { color: hsl(214 52% 88%); font-size: 16px; line-height: 1.55; max-width: 380px; }
+    .lado ul { list-style: none; margin-top: 26px; display: grid; gap: 12px; }
+    .lado li { display: flex; align-items: center; gap: 12px; color: hsl(217 56% 94%); font-size: 14px; }
+    .lado li i { width: 32px; height: 32px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 999px; display: grid; place-items: center; font-size: 16px; flex: none; }
+    .lado small { color: hsl(214 52% 88%); font-size: 12px; position: relative; z-index: 1; }
+    .arco { position: absolute; border-radius: 50%; border-style: solid; pointer-events: none; }
+    .arco.a { width: 360px; height: 360px; right: -110px; bottom: -120px; border-width: 40px; border-color: rgba(255,255,255,.06); }
+    .arco.b { width: 210px; height: 210px; right: 40px; bottom: -110px; border-width: 22px; border-color: hsl(356 67% 38% / .3); }
+    .lado > *:not(.arco) { position: relative; z-index: 1; }
+
+    /* Formulário */
+    .form { display: grid; place-items: center; padding: 40px 28px; }
+    .caixa { width: 100%; max-width: 380px; }
+    .caixa .logo-mobile { display: none; align-items: center; gap: 10px; margin-bottom: 24px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: .12em; color: var(--primary); }
+    .caixa .logo-mobile img { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); padding: 3px; }
+    .caixa h2 { font-size: 28px; color: var(--primary); margin-bottom: 6px; }
+    .caixa .sub { color: var(--muted-fg); margin-bottom: 24px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--foreground); }
+    .campo { position: relative; margin-bottom: 16px; }
+    .campo input {
+      width: 100%; height: 48px; border: 1.5px solid var(--input); border-radius: 14px;
+      padding: 0 44px 0 44px; font: inherit; font-size: 15px; color: var(--foreground); background: #fff; outline: none;
+      transition: border-color .15s, box-shadow .15s;
     }
-    .brand-icon {
-      width: 42px; height: 42px; border-radius: 10px;
-      background: linear-gradient(135deg, #153259, #a2242b);
-      display: flex; align-items: center; justify-content: center;
-      color: #fff; font-size: 20px; flex-shrink: 0;
+    .campo input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px hsl(214 62% 22% / .18); }
+    .campo > i { position: absolute; left: 14px; top: 14px; font-size: 20px; color: var(--muted-fg); pointer-events: none; }
+    .campo .olho { position: absolute; right: 6px; top: 4px; width: 40px; height: 40px; border: 0; background: none; border-radius: 10px; cursor: pointer; color: var(--muted-fg); font-size: 20px; display: grid; place-items: center; }
+    .campo .olho:hover { background: hsl(216 14% 93%); }
+    button.entrar {
+      width: 100%; height: 48px; border: 0; border-radius: 999px; color: #fff; cursor: pointer;
+      font: inherit; font-size: 15px; font-weight: 700; background: var(--gradiente-botao);
+      box-shadow: 0 8px 20px -10px hsl(214 62% 22% / .55); transition: filter .15s;
     }
-    .brand-text { line-height: 1.2; }
-    .brand-name { font-size: 1rem; font-weight: 800; color: #153259; }
-    .brand-sub  { font-size: .72rem; color: #6b7280; }
-    h2 { font-size: .9rem; font-weight: 600; color: #1a1f2e; margin-bottom: 1.5rem; }
-    label {
-      display: block; font-size: .72rem; font-weight: 700;
-      color: #4b5563; margin-bottom: .3rem;
-      text-transform: uppercase; letter-spacing: .05em;
+    button.entrar:hover { filter: brightness(1.12); }
+    button.entrar:focus-visible { outline: 3px solid hsl(214 62% 22% / .3); outline-offset: 2px; }
+    .erro { background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err-text); border-radius: 12px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+
+    @media (max-width: 900px) {
+      body { grid-template-columns: 1fr; }
+      .lado { display: none; }
+      .caixa .logo-mobile { display: flex; }
+      .campo input { font-size: 16px; }
     }
-    input {
-      width: 100%; padding: .6rem .85rem;
-      border: 1.5px solid var(--border); border-radius: 6px;
-      font-size: .9rem; outline: none; margin-bottom: 1rem;
-      transition: border-color .15s; color: #1a1f2e;
-    }
-    input:focus { border-color: var(--primary); }
-    button {
-      width: 100%; padding: .7rem;
-      background: linear-gradient(90deg, #153259, #a2242b);
-      color: #fff; border: none; border-radius: 6px;
-      font-size: .875rem; font-weight: 700; cursor: pointer;
-      letter-spacing: .04em; text-transform: uppercase;
-      transition: opacity .15s;
-    }
-    button:hover { opacity: .9; }
-    .erro {
-      background: #fef2f2; border: 1px solid #f5c6c6;
-      color: #c0392b; border-radius: 6px;
-      padding: .6rem .85rem; font-size: .83rem; margin-bottom: 1rem;
-    }
-    .badges { display: flex; gap: .4rem; margin-top: 1.25rem; justify-content: center; }
-    .badge {
-      font-size: .62rem; font-weight: 700; padding: 2px 7px;
-      border-radius: 4px; color: #fff;
-    }
-    .badge-55 { background: #1a5c96; }
-    .badge-65 { background: #7c3aed; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="brand">
-      <div class="brand-icon">&#x1F4CB;</div>
-      <div class="brand-text">
-        <div class="brand-name">Emissor Fiscal</div>
-        <div class="brand-sub">NF-e &amp; NFC-e — Layout 4.00</div>
-      </div>
+  <aside class="lado">
+    <i class="arco a"></i><i class="arco b"></i>
+    <div class="marca"><img src="/static/logo.svg" alt="Logo"><span>CONTAJUR</span></div>
+    <div>
+      <h1>Emissor Fiscal</h1>
+      <p class="lead">Emissão e acompanhamento de NF-e e NFC-e, com consulta de notas e CT-e direto na SEFAZ.</p>
+      <ul>
+        <li><i class="ti ti-file-invoice"></i>Emissão de NF-e (55) e NFC-e (65)</li>
+        <li><i class="ti ti-cloud-search"></i>Busca de notas e CT-e na SEFAZ</li>
+        <li><i class="ti ti-file-text"></i>SPED Fiscal e inutilização</li>
+      </ul>
     </div>
-    <h2>Acesse o painel administrativo</h2>
-    {% if erro %}
-      <div class="erro">{{ erro }}</div>
-    {% endif %}
-    <form method="POST">
-      <label for="usuario">Usuário</label>
-      <input type="text" name="usuario" id="usuario" required autofocus>
-      <label for="senha">Senha</label>
-      <input type="password" name="senha" id="senha" required>
-      <button type="submit">Entrar</button>
-    </form>
-  </div>
+    <small>Contajur Contabilidade · uso interno</small>
+  </aside>
+
+  <main class="form">
+    <div class="caixa">
+      <div class="logo-mobile"><img src="/static/logo.svg" alt="Logo"><span>EMISSOR FISCAL</span></div>
+      <h2>Entrar</h2>
+      <p class="sub">Painel administrativo</p>
+      {% if erro %}
+        <div class="erro">{{ erro }}</div>
+      {% endif %}
+      <form method="POST">
+        <label for="usuario">Usuário</label>
+        <div class="campo">
+          <i class="ti ti-user"></i>
+          <input type="text" name="usuario" id="usuario" required autofocus autocomplete="username">
+        </div>
+        <label for="senha">Senha</label>
+        <div class="campo">
+          <i class="ti ti-lock"></i>
+          <input type="password" name="senha" id="senha" required autocomplete="current-password">
+          <button type="button" class="olho" aria-label="Mostrar senha" onclick="var i=document.getElementById('senha');i.type=i.type==='password'?'text':'password'"><i class="ti ti-eye"></i></button>
+        </div>
+        <button type="submit" class="entrar">Entrar</button>
+      </form>
+    </div>
+  </main>
 </body>
 </html>

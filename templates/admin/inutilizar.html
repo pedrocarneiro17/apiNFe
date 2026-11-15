@@ -21,8 +21,7 @@
     </div>
   {% endif %}
 
-  <div style="background:#f0f7ff;border:1px solid #bfdbfe;border-radius:8px;
-              padding:.85rem 1rem;margin-bottom:1.25rem;font-size:.82rem;color:#1e40af">
+  <div class="aviso-info">
     <strong>Quando usar:</strong> quando um número de NF-e/NFC-e foi pulado
     (ex: falha antes de gerar a chave, ou número reservado indevidamente) e
     <strong>nunca chegou a ser autorizado</strong>. A SEFAZ exige essa baixa
@@ -80,7 +79,7 @@
                value="{{ form.nnf_fin if form else '' }}">
       </div>
     </div>
-    <div style="font-size:.75rem;color:var(--muted-fg);margin-top:-.6rem;margin-bottom:.9rem">
+    <div class="nota-campo">
       Pra inutilizar só um número, informe o mesmo valor nos dois campos.
     </div>
 
