@@ -216,6 +216,7 @@ def _init_sqlite():
             "ALTER TABLE dfe_nsu_cursor ADD COLUMN erro TEXT DEFAULT ''",
             "ALTER TABLE dfe_nsu_cursor ADD COLUMN atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
             "ALTER TABLE cte_nsu_cursor ADD COLUMN atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
+            "ALTER TABLE clientes ADD COLUMN somente_busca INTEGER DEFAULT 0",
         ]:
             try:
                 cur.execute(col_sql)

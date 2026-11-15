@@ -263,6 +263,7 @@ def init_db():
         "ALTER TABLE dfe_nsu_cursor ADD COLUMN IF NOT EXISTS erro TEXT DEFAULT ''",
         "ALTER TABLE dfe_nsu_cursor ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMP DEFAULT NOW()",
         "ALTER TABLE cte_nsu_cursor ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMP DEFAULT NOW()",
+        "ALTER TABLE clientes ADD COLUMN IF NOT EXISTS somente_busca BOOLEAN DEFAULT FALSE",
     ]
     with _get_conn() as conn:
         with conn.cursor() as cur:
@@ -299,12 +300,21 @@ def carregar_cliente(nome: str):
 def salvar_cliente(nome: str, dados: dict):
     with _get_conn() as conn:
         with conn.cursor() as cur:
+            # somente_busca: se quem chama não informa (ex: API, upload de
+            # certificado), mantém o valor que já estava gravado.
+            if "somente_busca" in dados:
+                somente_busca = bool(dados["somente_busca"])
+            else:
+                cur.execute("SELECT somente_busca FROM clientes WHERE id = %s", (nome,))
+                row = cur.fetchone()
+                somente_busca = bool(row[0]) if row and row[0] else False
             cur.execute("""
                 INSERT INTO clientes
                     (id, razao_social, cnpj, ie, crt, uf, cuf, cep,
                      xLgr, nro, xCpl, xBairro, cMun, xMun, fone, xFant,
-                     caminho_certificado, senha_certificado, serie, id_csc, csc)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     caminho_certificado, senha_certificado, serie, id_csc, csc,
+                     somente_busca)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (id) DO UPDATE SET
                     razao_social        = CASE WHEN COALESCE(EXCLUDED.razao_social,'')=''
                                               THEN clientes.razao_social
@@ -353,7 +363,8 @@ def salvar_cliente(nome: str, dados: dict):
                                               ELSE EXCLUDED.id_csc END,
                     csc                 = CASE WHEN COALESCE(EXCLUDED.csc,'')=''
                                               THEN clientes.csc
-                                              ELSE EXCLUDED.csc END
+                                              ELSE EXCLUDED.csc END,
+                    somente_busca       = EXCLUDED.somente_busca
             """, (
                 nome,
                 dados.get("razao_social", ""),
@@ -376,6 +387,7 @@ def salvar_cliente(nome: str, dados: dict):
                 int(dados.get("serie", 1)),
                 dados.get("id_csc", "000001"),
                 dados.get("csc", ""),
+                somente_busca,
             ))
 
 

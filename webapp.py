@@ -44,6 +44,11 @@ def _so_numeros(s: str) -> str:
     return re.sub(r"\D", "", s or "")
 
 
+ERRO_SOMENTE_BUSCA = ("Esse emitente está cadastrado só para buscar notas — "
+                      "desmarque \"só buscar notas\" e complete o cadastro "
+                      "(IE, regime, endereço) para poder emitir.")
+
+
 def _int_ou(valor, padrao: int) -> int:
     try:
         return int(str(valor).strip())
@@ -161,7 +166,7 @@ def admin_notas_baixar_lote():
 @app.route("/admin/notas/nova", methods=["GET", "POST"])
 @_requer_login
 def admin_nova_nota():
-    clientes = db.listar_clientes()
+    clientes = [c for c in db.listar_clientes() if not c.get("somente_busca")]
     produtos  = db.listar_produtos()
 
     if request.method == "GET":
@@ -175,6 +180,8 @@ def admin_nova_nota():
     cliente    = db.carregar_cliente(cliente_id)
     if not cliente:
         return jsonify({"erro": "Emitente não encontrado"}), 404
+    if cliente.get("somente_busca"):
+        return jsonify({"erro": ERRO_SOMENTE_BUSCA}), 400
 
     n_nfe = db.proximo_numero_nfe(cliente_id, modelo=55)
 
@@ -387,7 +394,15 @@ def admin_salvar_cliente():
     if not nome:
         return jsonify({"erro": "ID obrigatório"}), 400
     existente = db.carregar_cliente(nome) or {}
+    somente_busca = request.form.get("somente_busca") == "1"
     uf = request.form.get("uf", "").upper()
+    if somente_busca:
+        if len(_so_numeros(request.form.get("cnpj", ""))) != 14:
+            return jsonify({"erro": "CNPJ deve ter 14 dígitos."}), 400
+        if not uf:
+            return jsonify({"erro": "UF obrigatória (a SEFAZ usa a UF na consulta)."}), 400
+        if not request.form.get("razao_social", "").strip():
+            return jsonify({"erro": "Razão social obrigatória."}), 400
     # cuf vem de um campo readonly preenchido por JS — se chegar vazio, deriva
     # da UF em vez de estourar 500 (que a tela não mostrava).
     from fluxo_nfe_api import _UF_IBGE
@@ -413,6 +428,7 @@ def admin_salvar_cliente():
         "senha_certificado":   request.form.get("senha_certificado", "") or existente.get("senha_certificado", ""),
         "id_csc":       request.form.get("id_csc", "") or existente.get("id_csc", "000001"),
         "csc":          request.form.get("csc", "") or existente.get("csc", ""),
+        "somente_busca": somente_busca,
     }
     db.salvar_cliente(nome, dados)
     return jsonify({"ok": True})
@@ -517,7 +533,7 @@ def admin_excluir_produto(produto_id):
 @app.route("/admin/nfce/nova", methods=["GET", "POST"])
 @_requer_login
 def admin_nova_nfce():
-    clientes = db.listar_clientes()
+    clientes = [c for c in db.listar_clientes() if not c.get("somente_busca")]
     produtos  = db.listar_produtos()
 
     if request.method == "GET":
@@ -529,6 +545,8 @@ def admin_nova_nfce():
     cliente    = db.carregar_cliente(cliente_id)
     if not cliente:
         return jsonify({"erro": "Emitente não encontrado"}), 404
+    if cliente.get("somente_busca"):
+        return jsonify({"erro": ERRO_SOMENTE_BUSCA}), 400
 
     n_nfe = db.proximo_numero_nfe(cliente_id, modelo=65)
 

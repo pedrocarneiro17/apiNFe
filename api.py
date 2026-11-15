@@ -373,6 +373,9 @@ def _emitir(modelo: int):
     cliente = db.carregar_cliente(emitente_id)
     if not cliente:
         return _erro(f"Emitente '{emitente_id}' não encontrado.", 404, req_id)
+    if cliente.get("somente_busca"):
+        return _erro("Emitente cadastrado só para busca de notas — complete o "
+                     "cadastro (IE, regime, endereço) para emitir.", req_id=req_id)
     if not cliente.get("caminho_certificado"):
         return _erro("Emitente sem certificado digital cadastrado.", req_id=req_id)
 

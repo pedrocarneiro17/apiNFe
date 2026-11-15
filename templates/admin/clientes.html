@@ -35,7 +35,7 @@
         <td>{{ c.razao_social }}</td>
         <td style="font-size:13px;color:var(--muted-fg)">{{ c.cnpj }}</td>
         <td>{{ c.uf }}</td>
-        <td>{{ c.crt }}</td>
+        <td>{% if c.somente_busca %}<span style="font-size:11px;background:#e5e7eb;color:#374151;border-radius:4px;padding:1px 6px">só busca</span>{% else %}{{ c.crt }}{% endif %}</td>
       </tr>
       {% else %}
       <tr><td colspan="5" class="empty">Nenhum emitente cadastrado.</td></tr>
@@ -62,6 +62,17 @@
       <form id="form-emitente">
         <input type="hidden" name="id" id="f-id">
 
+        <div class="form-group">
+          <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+            <input type="checkbox" name="somente_busca" id="f-busca" value="1" onchange="alternarModoBusca()">
+            Cadastro só para buscar notas (sem emitir)
+          </label>
+          <div class="nota-campo" id="busca-dica" style="display:none">
+            Só precisa de ID, razão social, CNPJ, UF e certificado. Pra emitir notas
+            depois, desmarque e complete o cadastro (IE, regime, endereço).
+          </div>
+        </div>
+
         <div class="section-label">Identificação</div>
         <div class="form-group">
           <label>ID / Apelido *</label>
@@ -82,12 +93,12 @@
             <label>CNPJ *</label>
             <input type="text" name="cnpj" id="f-cnpj" required maxlength="18" placeholder="00.000.000/0001-00">
           </div>
-          <div class="form-group">
+          <div class="form-group so-emissao">
             <label>IE *</label>
             <input type="text" name="ie" id="f-ie" required maxlength="14">
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row so-emissao">
           <div class="form-group">
             <label>CRT</label>
             <select name="crt" id="f-crt">
@@ -102,7 +113,7 @@
           </div>
         </div>
 
-        <div class="section-label">Endereço Fiscal</div>
+        <div class="section-label" id="lbl-endereco">Endereço Fiscal</div>
         <div class="form-row">
           <div class="form-group">
             <label>UF *</label>
@@ -118,7 +129,7 @@
             <input type="text" name="cuf" id="f-cuf" readonly placeholder="auto">
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row so-emissao">
           <div class="form-group">
             <label>CEP *</label>
             <input type="text" name="cep" id="f-cep" required maxlength="9" placeholder="00000-000" onblur="buscarCepEmit()">
@@ -128,7 +139,7 @@
             <input type="text" name="xLgr" id="f-xlgr" required maxlength="60">
           </div>
         </div>
-        <div class="form-row-3">
+        <div class="form-row-3 so-emissao">
           <div class="form-group">
             <label>Número *</label>
             <input type="text" name="nro" required maxlength="60">
@@ -142,7 +153,7 @@
             <input type="text" name="xBairro" id="f-xbairro" required maxlength="60">
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row so-emissao">
           <div class="form-group">
             <label>Código IBGE Município *</label>
             <input type="text" name="cMun" id="f-cmun" required maxlength="7">
@@ -152,7 +163,7 @@
             <input type="text" name="xMun" id="f-xmun" required maxlength="60">
           </div>
         </div>
-        <div class="form-group">
+        <div class="form-group so-emissao">
           <label>Telefone</label>
           <input type="text" name="fone" maxlength="11" placeholder="31999990000">
         </div>
@@ -170,8 +181,8 @@
           Deixe em branco para manter a senha atual ao editar.
         </div>
 
-        <div class="section-label">CSC (NFC-e)</div>
-        <div class="form-row">
+        <div class="section-label so-emissao">CSC (NFC-e)</div>
+        <div class="form-row so-emissao">
           <div class="form-group">
             <label>Identificador CSC</label>
             <input type="text" name="id_csc" id="f-idcsc" maxlength="6" placeholder="000001">
@@ -181,7 +192,7 @@
             <input type="password" name="csc" id="f-csc" autocomplete="new-password">
           </div>
         </div>
-        <div class="nota-campo">
+        <div class="nota-campo so-emissao">
           Obtido no portal da SEFAZ do estado. Necessário apenas para emitir NFC-e (modelo 65). Deixe em branco para manter o valor atual ao editar.
         </div>
 
@@ -221,6 +232,21 @@ async function buscarCepEmit() {
   } catch(e){}
 }
 
+// "Só buscar notas": esconde o que só serve pra emitir e tira o required
+// desses campos (senão o navegador bloqueia o envio por campo escondido).
+function alternarModoBusca() {
+  const busca = document.getElementById('f-busca').checked;
+  document.querySelectorAll('.so-emissao').forEach(el => {
+    el.style.display = busca ? 'none' : '';
+    el.querySelectorAll('input, select').forEach(i => {
+      if (i.dataset.req === undefined) i.dataset.req = i.required ? '1' : '0';
+      i.required = !busca && i.dataset.req === '1';
+    });
+  });
+  document.getElementById('busca-dica').style.display = busca ? '' : 'none';
+  document.getElementById('lbl-endereco').textContent = busca ? 'UF' : 'Endereço Fiscal';
+}
+
 function novoEmitente() {
   limparForm();
   document.getElementById('form-titulo').textContent = 'Novo Emitente';
@@ -254,6 +280,8 @@ function editarEmitente(c) {
   document.getElementById('f-idcsc').value    = c.id_csc || '';
   document.getElementById('f-cert-senha').value = '';
   document.getElementById('f-csc').value = '';
+  document.getElementById('f-busca').checked = !!c.somente_busca;
+  alternarModoBusca();
   document.getElementById('em-mais-acoes').style.display = '';
   document.getElementById('em-mais-acoes').open = false;
   document.getElementById('form-card').style.display = 'block';
@@ -261,6 +289,7 @@ function editarEmitente(c) {
 
 function limparForm() {
   document.getElementById('form-emitente').reset();
+  alternarModoBusca();
   document.getElementById('f-id').value = '';
   document.getElementById('f-id-edit').readOnly = false;
   document.getElementById('form-titulo').textContent = 'Novo Emitente';
