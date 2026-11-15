@@ -390,15 +390,21 @@ def admin_clientes():
 @app.route("/admin/clientes/salvar", methods=["POST"])
 @_requer_login
 def admin_salvar_cliente():
+    cnpj = _so_numeros(request.form.get("cnpj", ""))
+    if len(cnpj) != 14:
+        return jsonify({"erro": "CNPJ deve ter 14 dígitos."}), 400
+    # O formulário não pede mais apelido: a chave interna do emitente (usada
+    # por notas, certificado e API) é o próprio CNPJ. Emitentes antigos
+    # continuam com a chave que já tinham (vem no campo oculto "id").
     nome = request.form.get("id", "").strip()
     if not nome:
-        return jsonify({"erro": "ID obrigatório"}), 400
+        nome = cnpj
+        if db.carregar_cliente(nome):
+            return jsonify({"erro": "Já existe um emitente com esse CNPJ — abra o existente na lista para editar."}), 409
     existente = db.carregar_cliente(nome) or {}
     somente_busca = request.form.get("somente_busca") == "1"
     uf = request.form.get("uf", "").upper()
     if somente_busca:
-        if len(_so_numeros(request.form.get("cnpj", ""))) != 14:
-            return jsonify({"erro": "CNPJ deve ter 14 dígitos."}), 400
         if not uf:
             return jsonify({"erro": "UF obrigatória (a SEFAZ usa a UF na consulta)."}), 400
         if not request.form.get("razao_social", "").strip():
@@ -409,8 +415,10 @@ def admin_salvar_cliente():
     cuf = _int_ou(request.form.get("cuf"), _UF_IBGE.get(uf, 0))
     dados = {
         "razao_social": request.form.get("razao_social", ""),
-        "xFant":        request.form.get("xFant", ""),
-        "cnpj":         _so_numeros(request.form.get("cnpj", "")),
+        # Nome fantasia não é mais pedido no cadastro; o que já estava salvo
+        # é mantido (sai no XML como antes), emitentes novos ficam sem.
+        "xFant":        existente.get("xFant", ""),
+        "cnpj":         cnpj,
         "ie":           _so_numeros(request.form.get("ie", "")),
         "crt":          _int_ou(request.form.get("crt"), 1),
         "uf":           uf,
@@ -431,7 +439,7 @@ def admin_salvar_cliente():
         "somente_busca": somente_busca,
     }
     db.salvar_cliente(nome, dados)
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "id": nome})
 
 
 @app.route("/admin/clientes/<cliente_id>/cert", methods=["POST"])

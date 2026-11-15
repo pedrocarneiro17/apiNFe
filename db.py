@@ -279,7 +279,7 @@ def init_db():
 def listar_clientes():
     with _get_conn() as conn:
         with _dict_cursor(conn) as cur:
-            cur.execute("SELECT * FROM clientes ORDER BY id")
+            cur.execute("SELECT * FROM clientes ORDER BY razao_social, id")
             rows = _rows(cur)
             for r in rows:
                 r.pop("certificado_pfx", None)

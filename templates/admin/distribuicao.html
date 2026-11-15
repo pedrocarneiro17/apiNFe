@@ -26,7 +26,7 @@
         <option value="">Selecione o emitente...</option>
         {% for c in clientes %}
           <option value="{{ c.id }}" {% if cliente_id == c.id %}selected{% endif %}>
-            {{ c.id }} — {{ c.razao_social }}
+            {{ c.razao_social or c.id }}
           </option>
         {% endfor %}
       </select>

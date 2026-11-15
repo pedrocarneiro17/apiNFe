@@ -26,19 +26,18 @@
 <div class="table-wrap">
   <table>
     <thead>
-      <tr><th>ID</th><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th></tr>
+      <tr><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th></tr>
     </thead>
     <tbody>
       {% for c in clientes %}
       <tr class="lin" onclick="editarEmitente({{ c | tojson | forceescape }})">
-        <td class="tipo-nome">{{ c.id }}</td>
-        <td>{{ c.razao_social }}</td>
+        <td class="tipo-nome">{{ c.razao_social }}</td>
         <td style="font-size:13px;color:var(--muted-fg)">{{ c.cnpj }}</td>
         <td>{{ c.uf }}</td>
         <td>{% if c.somente_busca %}<span style="font-size:11px;background:#e5e7eb;color:#374151;border-radius:4px;padding:1px 6px">só busca</span>{% else %}{{ c.crt }}{% endif %}</td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="empty">Nenhum emitente cadastrado.</td></tr>
+      <tr><td colspan="4" class="empty">Nenhum emitente cadastrado.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -53,7 +52,7 @@
         <details class="mais-acoes" id="em-mais-acoes" style="display:none">
           <summary class="btn btn-outline btn-sm"><i class="ti ti-dots"></i> Mais ações</summary>
           <div class="mais-acoes-lista">
-            <button type="button" class="perigo" onclick="excluirEmitente(document.getElementById('f-id').value)"><i class="ti ti-trash"></i>Excluir emitente</button>
+            <button type="button" class="perigo" onclick="excluirEmitente(document.getElementById('f-id').value, document.getElementById('f-razao').value)"><i class="ti ti-trash"></i>Excluir emitente</button>
           </div>
         </details>
         <button type="button" class="dlg-fechar" onclick="fecharEmitente()" aria-label="Fechar">&times;</button>
@@ -75,18 +74,8 @@
 
         <div class="section-label">Identificação</div>
         <div class="form-group">
-          <label>ID / Apelido *</label>
-          <input type="text" name="id_edit" id="f-id-edit" required placeholder="Ex: empresa_abc">
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Razão Social *</label>
-            <input type="text" name="razao_social" id="f-razao" required maxlength="60">
-          </div>
-          <div class="form-group">
-            <label>Nome Fantasia</label>
-            <input type="text" name="xFant" id="f-xfant" maxlength="60">
-          </div>
+          <label>Razão Social *</label>
+          <input type="text" name="razao_social" id="f-razao" required maxlength="60">
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -250,19 +239,15 @@ function alternarModoBusca() {
 function novoEmitente() {
   limparForm();
   document.getElementById('form-titulo').textContent = 'Novo Emitente';
-  document.getElementById('f-id-edit').readOnly = false;
   document.getElementById('em-mais-acoes').style.display = 'none';
   document.getElementById('form-card').style.display = 'block';
 }
 function fecharEmitente() { document.getElementById('form-card').style.display = 'none'; }
 
 function editarEmitente(c) {
-  document.getElementById('form-titulo').textContent = 'Editar: ' + c.id;
+  document.getElementById('form-titulo').textContent = 'Editar: ' + (c.razao_social || c.id);
   document.getElementById('f-id').value       = c.id;
-  document.getElementById('f-id-edit').value  = c.id;
-  document.getElementById('f-id-edit').readOnly = true;
   document.getElementById('f-razao').value    = c.razao_social || '';
-  document.getElementById('f-xfant').value    = c.xfant || '';
   document.getElementById('f-cnpj').value     = c.cnpj || '';
   document.getElementById('f-ie').value       = c.ie || '';
   document.getElementById('f-crt').value      = c.crt || '1';
@@ -291,7 +276,6 @@ function limparForm() {
   document.getElementById('form-emitente').reset();
   alternarModoBusca();
   document.getElementById('f-id').value = '';
-  document.getElementById('f-id-edit').readOnly = false;
   document.getElementById('form-titulo').textContent = 'Novo Emitente';
 }
 
@@ -315,14 +299,13 @@ async function postarJson(url, body) {
 document.getElementById('form-emitente').addEventListener('submit', async e => {
   e.preventDefault();
   const fd = new FormData(e.target);
-  const idEdit = document.getElementById('f-id-edit').value.trim();
-  fd.set('id', idEdit);
+  fd.set('id', document.getElementById('f-id').value);
 
   const data = await postarJson('/admin/clientes/salvar', fd);
   if (!data.ok) { alert('Erro: ' + (data.erro || 'Erro ao salvar')); return; }
 
   // Upload do certificado se selecionado
-  const clienteId = idEdit;
+  const clienteId = data.id;
   const certFile = document.getElementById('f-cert-file').files[0];
   let avisoCert = '';
   if (certFile) {
@@ -341,8 +324,8 @@ document.getElementById('form-emitente').addEventListener('submit', async e => {
   location.reload();
 });
 
-async function excluirEmitente(id) {
-  if (!confirm('Excluir emitente "' + id + '"? As notas vinculadas não serão apagadas.')) return;
+async function excluirEmitente(id, nome) {
+  if (!confirm('Excluir emitente "' + (nome || id) + '"? As notas vinculadas não serão apagadas.')) return;
   const resp = await fetch('/admin/clientes/' + id + '/excluir', { method:'POST' });
   const data = await resp.json();
   if (data.ok) location.reload();
