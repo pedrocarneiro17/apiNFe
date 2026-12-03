@@ -234,7 +234,7 @@ def gerar_efd(cliente: dict, notas: list[dict], ano: int, mes: int) -> bytes:
         cod_part = doc_to_part.get(doc_dest, "")
         v_nf     = float(nota.get("v_nf", 0))
         v_desc   = float(nota.get("v_desc", 0))
-        dh_emi   = nota.get("criado_em", "")
+        dh_emi   = nota.get("data_emissao") or nota.get("criado_em", "")
 
         # C100 — Nota fiscal
         w("C100",

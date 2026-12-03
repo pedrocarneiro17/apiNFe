@@ -3,9 +3,10 @@ Banco de dados — PostgreSQL (Railway / Supabase).
 Tabelas: clientes (emitentes), produtos, notas.
 """
 import os
+import re
 import json
 import contextlib
-from datetime import datetime
+from datetime import datetime, date, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -264,6 +265,7 @@ def init_db():
         "ALTER TABLE dfe_nsu_cursor ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMP DEFAULT NOW()",
         "ALTER TABLE cte_nsu_cursor ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMP DEFAULT NOW()",
         "ALTER TABLE clientes ADD COLUMN IF NOT EXISTS somente_busca BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE notas ADD COLUMN IF NOT EXISTS data_emissao DATE",
     ]
     with _get_conn() as conn:
         with conn.cursor() as cur:
@@ -902,15 +904,75 @@ def _filtros_periodo_notas(cliente_id=None, status=None, data_ini=None, data_fim
     if status:
         filters.append(f"{alias}.status = %s")
         params.append(status)
-    if data_ini:
-        # date(...) funciona em Postgres e SQLite — evita depender de
-        # INTERVAL/cast ::date (só Postgres) pro shim de dev funcionar igual.
-        filters.append(f"date({alias}.criado_em) >= %s")
-        params.append(data_ini)
-    if data_fim:
-        filters.append(f"date({alias}.criado_em) <= %s")
-        params.append(data_fim)
+    if data_ini or data_fim:
+        # O período é o dia de EMISSÃO em Brasília (data_emissao, tirada do
+        # dhEmi do XML). criado_em é gravado em UTC pelo banco: usá-lo direto
+        # jogava pro mês seguinte tudo que foi emitido depois das 21h de
+        # Brasília no último dia do mês. Só quando a nota não tem data de
+        # emissão (pendente/erro, ou antiga sem XML) cai pro criado_em,
+        # convertendo os limites do dia de Brasília pra UTC (+3h, sem horário
+        # de verão desde 2019).
+        emi, cri = [], []
+        p_emi, p_cri = [], []
+        if data_ini:
+            emi.append(f"{alias}.data_emissao >= %s"); p_emi.append(data_ini)
+            cri.append(f"{alias}.criado_em >= %s")
+            p_cri.append((datetime.fromisoformat(data_ini) + timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"))
+        if data_fim:
+            emi.append(f"{alias}.data_emissao <= %s"); p_emi.append(data_fim)
+            cri.append(f"{alias}.criado_em < %s")
+            p_cri.append((datetime.fromisoformat(data_fim) + timedelta(days=1, hours=3)).strftime("%Y-%m-%d %H:%M:%S"))
+        filters.append(
+            f"(({' AND '.join(emi)}) OR ({alias}.data_emissao IS NULL AND {' AND '.join(cri)}))")
+        params.extend(p_emi + p_cri)
     return filters, params
+
+
+_RE_DHEMI = re.compile(r"<dhEmi>\s*(\d{4}-\d{2}-\d{2})")
+_BRT = timezone(timedelta(hours=-3))
+
+
+def _data_emissao_do_xml(xml) -> str:
+    """'YYYY-MM-DD' (dia de emissão em Brasília) tirado do dhEmi do XML."""
+    m = _RE_DHEMI.search(xml or "")
+    return m.group(1) if m else ""
+
+
+def data_emissao_nota(nota: dict):
+    """Dia de emissão da nota em Brasília (date) ou None. Usa data_emissao;
+    se não tiver, converte criado_em (UTC) pra Brasília."""
+    d = nota.get("data_emissao")
+    if d:
+        try:
+            return date.fromisoformat(str(d)[:10])
+        except ValueError:
+            pass
+    c = nota.get("criado_em")
+    if c:
+        try:
+            dt = c if isinstance(c, datetime) else datetime.fromisoformat(str(c)[:19])
+            return (dt - timedelta(hours=3)).date()
+        except ValueError:
+            pass
+    return None
+
+
+def preencher_data_emissao() -> int:
+    """Preenche data_emissao das notas que já tinham XML guardado (as
+    emitidas antes desta coluna existir), lendo o dhEmi. Roda no startup;
+    só mexe em linhas com data_emissao vazia."""
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id, xml_conteudo FROM notas
+                           WHERE data_emissao IS NULL
+                             AND xml_conteudo IS NOT NULL AND xml_conteudo <> ''""")
+            achadas = [(i, _data_emissao_do_xml(x)) for i, x in cur.fetchall()]
+            n = 0
+            for nota_id, d in achadas:
+                if d:
+                    cur.execute("UPDATE notas SET data_emissao = %s WHERE id = %s", (d, nota_id))
+                    n += 1
+            return n
 
 
 def listar_notas(cliente_id: str = None, status: str = None,
@@ -1010,12 +1072,14 @@ def update_nota_emitida(nota_id: int, chave: str, n_prot: str, xml_path: str):
                 xml_conteudo = f.read()
     except Exception:
         pass
+    data_emissao = (_data_emissao_do_xml(xml_conteudo)
+                    or datetime.now(_BRT).date().isoformat())
     with _get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE notas SET chave=%s, n_prot=%s, arquivo_xml=%s, "
-                "xml_conteudo=%s, status='emitido' WHERE id=%s",
-                (chave, n_prot, xml_path, xml_conteudo, nota_id),
+                "xml_conteudo=%s, data_emissao=%s, status='emitido' WHERE id=%s",
+                (chave, n_prot, xml_path, xml_conteudo, data_emissao, nota_id),
             )
 
 

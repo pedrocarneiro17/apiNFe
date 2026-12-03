@@ -35,6 +35,12 @@ def _init_app():
         db.init_db()
     except Exception as e:
         print(f"[startup] AVISO: init_db falhou — {e}", flush=True)
+    try:
+        n = db.preencher_data_emissao()
+        if n:
+            print(f"[startup] data_emissao preenchida em {n} nota(s) antiga(s)", flush=True)
+    except Exception as e:
+        print(f"[startup] AVISO: preencher_data_emissao falhou — {e}", flush=True)
 
 with app.app_context():
     _init_app()
@@ -737,8 +743,11 @@ def sped_fiscal():
         # filtra pelo mês/ano e deserializa itens
         notas_mes = []
         for n in notas:
-            criado = str(n.get("criado_em", ""))[:7]  # "YYYY-MM"
-            if criado == f"{ano}-{mes:02d}":
+            # mês pelo dia de EMISSÃO em Brasília — criado_em é UTC e jogava
+            # nota emitida depois das 21h do último dia pro mês seguinte.
+            d_emi = db.data_emissao_nota(n)
+            if d_emi and (d_emi.year, d_emi.month) == (ano, mes):
+                n["data_emissao"] = d_emi
                 if isinstance(n.get("itens"), str):
                     try:
                         n["itens"] = json.loads(n["itens"])
