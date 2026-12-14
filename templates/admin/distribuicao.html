@@ -118,10 +118,14 @@
                   Manifestada — XML na próxima sincronização
                 </span>
               {% elif d.manifest_erro and d.manifest_erro.startswith('[596]') %}
-                <span style="font-size:.72rem;color:var(--muted-fg)"
-                      title="{{ d.manifest_erro }}">
+                <div style="font-size:.72rem;color:var(--muted-fg);max-width:230px;line-height:1.25"
+                     title="{{ d.manifest_erro }}">
                   Prazo da Ciência expirou (10 dias após a emissão)
-                </span>
+                </div>
+                <button class="btn btn-outline btn-sm" style="margin-top:.3rem"
+                        onclick="confirmarOperacao('{{ d.chave }}', '{{ d.emitente_nome|replace("'", "")|e }}', this)">
+                  Confirmar operação
+                </button>
               {% else %}
                 <button class="btn btn-outline btn-sm" onclick="manifestar('{{ d.chave }}', this)">
                   Manifestar (Ciência)
@@ -249,6 +253,26 @@ async function manifestarPendentes() {
   if (data.primeiro_erro) msg += '\nMotivo da falha: ' + data.primeiro_erro;
   if (!data.tentadas) msg = 'Nenhuma nota pendente de manifestação.';
   alert(msg);
+  location.reload();
+}
+
+async function confirmarOperacao(chave, fornecedor, btn) {
+  if (!confirm('Confirmar a OPERAÇÃO da nota de ' + fornecedor + '?\n\n' +
+      'Isso informa à SEFAZ que você RECEBEU a mercadoria/serviço (Confirmação da Operação). ' +
+      'É um compromisso do cliente e não pode ser desfeito.\n\n' +
+      'Use só se a operação realmente aconteceu.')) return;
+  btn.disabled = true;
+  const fd = new FormData();
+  fd.append('cliente_id', CLIENTE_ID);
+  fd.append('chave', chave);
+  let data;
+  try {
+    const resp = await fetch('/admin/distribuicao/confirmar-operacao', { method: 'POST', body: fd });
+    data = JSON.parse(await resp.text());
+  } catch (e) {
+    data = { ok: false, erro: 'Falha na comunicação com o servidor.' };
+  }
+  if (!data.ok) { alert('Erro: ' + (data.erro || 'erro desconhecido')); btn.disabled = false; return; }
   location.reload();
 }
 

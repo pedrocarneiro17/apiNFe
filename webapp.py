@@ -876,7 +876,7 @@ def inutilizar_numeracao():
 # "Sincronizar" de novo — o cursor de NSU já continua de onde parou).
 
 def _manifestar_chave(cnpj: str, chave: str, cert_path: str, key_path: str,
-                      chave_privada, certificado) -> tuple:
+                      chave_privada, certificado, tp_evento: str = "210210") -> tuple:
     """Manda a Ciência da Operação de uma nota e devolve (ok, motivo).
     135 = evento registrado; 573 = duplicidade de evento, ou seja, a Ciência
     JÁ foi registrada antes (ex: antes de um "Ressincronizar do zero", que
@@ -888,7 +888,7 @@ def _manifestar_chave(cnpj: str, chave: str, cert_path: str, key_path: str,
         res = manifestar_destinatario(
             chave=chave, cnpj=cnpj, cert_path=cert_path, key_path=key_path,
             chave_privada=chave_privada, certificado=certificado,
-            tp_evento="210210",
+            tp_evento=tp_evento,
         )
     except Exception as e:
         motivo = f"erro ao enviar: {e}"
@@ -1070,6 +1070,41 @@ def admin_distribuicao_manifestar():
 
     if not ok:
         db.registrar_erro_manifestacao(cliente_id, chave, motivo)
+        return jsonify({"erro": motivo}), 502
+    db.marcar_dfe_manifestado(cliente_id, chave)
+    return jsonify({"ok": True})
+
+
+@app.route("/admin/distribuicao/confirmar-operacao", methods=["POST"])
+@_requer_login
+def admin_distribuicao_confirmar_operacao():
+    """Confirmação da Operação (210200) de UMA nota — pra quando a Ciência
+    expirou (cStat 596, prazo de 10 dias). Diferente da Ciência, afirma que a
+    operação aconteceu: é um compromisso do cliente, por isso só roda por
+    clique manual (nunca automático) e o front pede confirmação explícita.
+    Se a SEFAZ recusar, NÃO sobrescreve o motivo gravado da Ciência (senão a
+    nota voltaria pro fluxo automático de Ciência e perderia este botão)."""
+    cliente_id = request.form.get("cliente_id", "")
+    chave = request.form.get("chave", "").strip()
+    cliente = db.carregar_cliente(cliente_id)
+    if not cliente or not cliente.get("caminho_certificado"):
+        return jsonify({"erro": "Emitente não encontrado ou sem certificado."}), 400
+    if len(_so_numeros(chave)) != 44:
+        return jsonify({"erro": "Chave de acesso inválida."}), 400
+
+    from fluxo_nfe_api import _pfx_para_pem
+    import shutil
+    try:
+        cert_path, key_path, tmp_dir, chave_privada, certificado = _pfx_para_pem(
+            _resolver_cert(cliente["caminho_certificado"]), cliente.get("senha_certificado", ""))
+    except Exception as e:
+        return jsonify({"erro": f"Não foi possível abrir o certificado: {e}"}), 400
+    try:
+        ok, motivo = _manifestar_chave(cliente["cnpj"], chave, cert_path, key_path,
+                                       chave_privada, certificado, tp_evento="210200")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    if not ok:
         return jsonify({"erro": motivo}), 502
     db.marcar_dfe_manifestado(cliente_id, chave)
     return jsonify({"ok": True})
