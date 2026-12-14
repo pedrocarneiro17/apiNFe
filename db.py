@@ -267,6 +267,8 @@ def init_db():
         "ALTER TABLE clientes ADD COLUMN IF NOT EXISTS somente_busca BOOLEAN DEFAULT FALSE",
         "ALTER TABLE notas ADD COLUMN IF NOT EXISTS data_emissao DATE",
         "ALTER TABLE dfe_documentos ADD COLUMN IF NOT EXISTS manifest_erro TEXT DEFAULT ''",
+        "ALTER TABLE agendamentos_executados ADD COLUMN IF NOT EXISTS heartbeat TIMESTAMP",
+        "ALTER TABLE agendamentos_executados ADD COLUMN IF NOT EXISTS finalizado BOOLEAN DEFAULT FALSE",
     ]
     with _get_conn() as conn:
         with conn.cursor() as cur:
@@ -806,13 +808,56 @@ def reivindicar_agendamento(data: str, hora_alvo: str) -> bool:
     with _get_conn() as conn:
         with conn.cursor() as cur:
             try:
+                agora = datetime.now()
                 cur.execute(
-                    "INSERT INTO agendamentos_executados (data, hora_alvo) VALUES (%s, %s)",
-                    (data, hora_alvo),
+                    "INSERT INTO agendamentos_executados (data, hora_alvo, executado_em, heartbeat) "
+                    "VALUES (%s, %s, %s, %s)",
+                    (data, hora_alvo, agora, agora),
                 )
                 return True
             except Exception:
                 return False
+
+
+def heartbeat_agendamento(data: str, hora_alvo: str):
+    """Sinal de vida da rodada (a cada cliente atendido)."""
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE agendamentos_executados SET heartbeat = %s "
+                        "WHERE data = %s AND hora_alvo = %s",
+                        (datetime.now(), data, hora_alvo))
+
+
+def finalizar_agendamento(data: str, hora_alvo: str):
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE agendamentos_executados SET finalizado = TRUE, heartbeat = %s "
+                        "WHERE data = %s AND hora_alvo = %s",
+                        (datetime.now(), data, hora_alvo))
+
+
+def retomar_agendamento_abandonado(data: str, hora_alvo: str, minutos: int = 30):
+    """Se a rodada desse horário foi iniciada mas não terminou e está sem sinal
+    de vida há `minutos` (o servidor reiniciou/deployou no meio — a rodada roda
+    numa thread, que morre junto), 'toma' a rodada pra retomá-la. O UPDATE
+    condicional é atômico: com 2 workers, só um leva (o outro encontra o sinal
+    de vida já renovado). Devolve quando a rodada começou (pra pular quem já
+    foi atendido nela) ou None."""
+    limite = datetime.now() - timedelta(minutes=minutos)
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """UPDATE agendamentos_executados SET heartbeat = %s
+                   WHERE data = %s AND hora_alvo = %s AND COALESCE(finalizado, FALSE) = FALSE
+                     AND COALESCE(heartbeat, executado_em) < %s""",
+                (datetime.now(), data, hora_alvo, limite),
+            )
+            if cur.rowcount != 1:
+                return None
+            cur.execute("SELECT executado_em FROM agendamentos_executados "
+                        "WHERE data = %s AND hora_alvo = %s", (data, hora_alvo))
+            row = cur.fetchone()
+            return row[0] if row else None
 
 
 # ── Produtos ──────────────────────────────────────────────────────

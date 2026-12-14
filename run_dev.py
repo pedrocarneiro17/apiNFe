@@ -219,6 +219,8 @@ def _init_sqlite():
             "ALTER TABLE clientes ADD COLUMN somente_busca INTEGER DEFAULT 0",
             "ALTER TABLE notas ADD COLUMN data_emissao TEXT",
             "ALTER TABLE dfe_documentos ADD COLUMN manifest_erro TEXT DEFAULT ''",
+            "ALTER TABLE agendamentos_executados ADD COLUMN heartbeat TIMESTAMP",
+            "ALTER TABLE agendamentos_executados ADD COLUMN finalizado INTEGER DEFAULT 0",
         ]:
             try:
                 cur.execute(col_sql)

@@ -1569,9 +1569,29 @@ def _pode_sincronizar_agora(status_info: dict) -> bool:
     return True
 
 
-def _sincronizar_todos_clientes_agendado():
+def _ja_atendido_na_rodada(status_info: dict, desde) -> bool:
+    """Esse serviço desse cliente já foi resolvido (concluído, erro ou pausa da
+    SEFAZ) depois que a rodada começou — ao retomar uma rodada interrompida,
+    não refaz (refazer logo depois bate no limite de consumo da SEFAZ)."""
+    if not desde or status_info.get("status") not in ("concluido", "erro", "limite_sefaz"):
+        return False
+
+    def _dt(v):
+        return datetime.fromisoformat(v) if isinstance(v, str) else v
+
+    try:
+        at, ini = _dt(status_info.get("atualizado_em")), _dt(desde)
+    except (TypeError, ValueError):
+        return False
+    return bool(at and ini and at >= ini)
+
+
+def _sincronizar_todos_clientes_agendado(data=None, hora=None, desde=None):
     """Roda a Distribuição DFe (NF-e e CT-e) pra todo cliente com
-    certificado cadastrado — chamado pelo agendador automático."""
+    certificado cadastrado — chamado pelo agendador automático.
+    data/hora identificam a rodada (pra registrar sinal de vida e o fim);
+    `desde` é quando ela começou (ao retomar uma rodada interrompida, pula
+    quem já foi atendido nela)."""
     from fluxo_nfe_api import _pfx_para_pem
     import time
 
@@ -1589,7 +1609,8 @@ def _sincronizar_todos_clientes_agendado():
         # de banco ou de certificado de UM cliente) não pode abortar a rodada
         # inteira e deixar os demais clientes sem sincronizar.
         try:
-            if _pode_sincronizar_agora(db.get_status_sync_dfe(cliente_id)):
+            st = db.get_status_sync_dfe(cliente_id)
+            if _pode_sincronizar_agora(st) and not _ja_atendido_na_rodada(st, desde):
                 cert_path, key_path, tmp_dir, chave_privada, certificado = _pfx_para_pem(caminho_pfx, senha)
                 db.definir_status_sync_dfe(cliente_id, "rodando", 0)
                 _sincronizar_dfe_tarefa(cliente_id, cliente["cnpj"], cliente["uf"],
@@ -1602,7 +1623,8 @@ def _sincronizar_todos_clientes_agendado():
                 pass
 
         try:
-            if _pode_sincronizar_agora(db.get_status_sync_cte(cliente_id)):
+            st = db.get_status_sync_cte(cliente_id)
+            if _pode_sincronizar_agora(st) and not _ja_atendido_na_rodada(st, desde):
                 cert_path, key_path, tmp_dir, chave_privada, certificado = _pfx_para_pem(caminho_pfx, senha)
                 db.definir_status_sync_cte(cliente_id, "rodando", 0)
                 _sincronizar_cte_tarefa(cliente_id, cliente["cnpj"], cliente["uf"],
@@ -1614,8 +1636,18 @@ def _sincronizar_todos_clientes_agendado():
             except Exception:
                 pass
 
+        if data and hora:
+            try:
+                db.heartbeat_agendamento(data, hora)
+            except Exception:
+                pass
         time.sleep(3)  # respiro entre clientes
 
+    if data and hora:
+        try:
+            db.finalizar_agendamento(data, hora)
+        except Exception as e:
+            print(f"[agendador] não consegui marcar a rodada como finalizada: {e}", flush=True)
     print("[agendador] rodada concluída", flush=True)
 
 
@@ -1626,19 +1658,35 @@ def _loop_agendador():
     linha única por data+horário) garante que só um deles de fato executa
     a rodada pra cada horário-alvo."""
     import time
-    horarios_alvo = ("08", "12", "16")
     while True:
         try:
-            agora = datetime.now(timezone(timedelta(hours=-3)))
-            hora_atual = f"{agora.hour:02d}"
-            if hora_atual in horarios_alvo and agora.minute < 5:
-                data_str = agora.strftime("%Y-%m-%d")
-                if db.reivindicar_agendamento(data_str, hora_atual):
-                    print(f"[agendador] reivindicado {data_str} {hora_atual}h — iniciando rodada", flush=True)
-                    _sincronizar_todos_clientes_agendado()
+            _ciclo_agendador(datetime.now(timezone(timedelta(hours=-3))))
         except Exception as e:
             print(f"[agendador] erro no loop: {e}", flush=True)
         time.sleep(60)
+
+
+HORARIOS_ALVO = ("08", "12", "16")
+
+
+def _ciclo_agendador(agora):
+    """Um 'tique' do agendador. 1) Se é hora (08/12/16h, primeiros 5 min),
+    reivindica e roda a rodada. 2) Recuperação: a rodada roda numa thread
+    do servidor, então um deploy/reinício no meio a mata — e o horário já
+    fica reivindicado. Se uma rodada de até 2h atrás não terminou e está sem
+    sinal de vida, retoma (pulando quem já foi atendido)."""
+    data_str = agora.strftime("%Y-%m-%d")
+    hora_atual = f"{agora.hour:02d}"
+    if hora_atual in HORARIOS_ALVO and agora.minute < 5:
+        if db.reivindicar_agendamento(data_str, hora_atual):
+            print(f"[agendador] reivindicado {data_str} {hora_atual}h — iniciando rodada", flush=True)
+            _sincronizar_todos_clientes_agendado(data_str, hora_atual, datetime.now())
+    for h in HORARIOS_ALVO:
+        if 0 <= agora.hour - int(h) <= 2:
+            desde = db.retomar_agendamento_abandonado(data_str, h)
+            if desde:
+                print(f"[agendador] rodada das {h}h ficou incompleta (servidor reiniciou?) — retomando", flush=True)
+                _sincronizar_todos_clientes_agendado(data_str, h, desde)
 
 
 if os.environ.get("AGENDADOR_SYNC_ATIVO", "1") == "1":
