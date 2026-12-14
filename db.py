@@ -566,14 +566,18 @@ def registrar_erro_manifestacao(cliente_id: str, chave: str, msg: str):
 def listar_dfe_pendentes_manifestacao(cliente_id: str) -> list:
     """Chaves de notas recebidas (resumo/destinatario) que ainda não foram
     manifestadas — seja porque a manifestação automática na sincronização
-    falhou, seja porque ficaram de fora da janela que foi processada."""
+    falhou, seja porque ficaram de fora da janela que foi processada.
+    Fora as que a SEFAZ já recusou por prazo (cStat 596: a Ciência só vale
+    até 10 dias da autorização) — o prazo só piora, então reinsistir em toda
+    sincronização só gastava chamadas à toa."""
     with _get_conn() as conn:
         with _dict_cursor(conn) as cur:
             cur.execute(
                 """SELECT DISTINCT chave FROM dfe_documentos
                    WHERE cliente_id = %s AND tipo = 'resumo'
                      AND papel = 'destinatario' AND manifestado = FALSE
-                     AND chave <> ''""",
+                     AND chave <> ''
+                     AND COALESCE(manifest_erro, '') NOT LIKE '[596]%%'""",
                 (cliente_id,),
             )
             return [r["chave"] for r in _rows(cur)]

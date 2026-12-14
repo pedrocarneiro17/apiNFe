@@ -1013,7 +1013,7 @@ def admin_distribuicao_sincronizar():
         return jsonify({"erro": "Emitente sem certificado digital cadastrado."}), 400
 
     status_atual = db.get_status_sync_dfe(cliente_id)
-    if status_atual.get("status") == "rodando":
+    if _sync_em_andamento(status_atual):
         return jsonify({"erro": "Já tem uma sincronização em andamento."}), 400
 
     from fluxo_nfe_api import _pfx_para_pem
@@ -1086,7 +1086,7 @@ def admin_distribuicao_manifestar_pendentes():
     cliente = db.carregar_cliente(cliente_id)
     if not cliente or not cliente.get("caminho_certificado"):
         return jsonify({"erro": "Emitente não encontrado ou sem certificado."}), 400
-    if db.get_status_sync_dfe(cliente_id).get("status") == "rodando":
+    if _sync_em_andamento(db.get_status_sync_dfe(cliente_id)):
         return jsonify({"erro": "Tem uma sincronização em andamento — espere terminar."}), 409
 
     from fluxo_nfe_api import _pfx_para_pem
@@ -1390,7 +1390,7 @@ def admin_distribuicao_cte_sincronizar():
         return jsonify({"erro": "Emitente sem certificado digital cadastrado."}), 400
 
     status_atual = db.get_status_sync_cte(cliente_id)
-    if status_atual.get("status") == "rodando":
+    if _sync_em_andamento(status_atual):
         return jsonify({"erro": "Já tem uma sincronização em andamento."}), 400
 
     from fluxo_nfe_api import _pfx_para_pem
@@ -1494,6 +1494,25 @@ def admin_distribuicao_cte_baixar_lote():
 # ─── Agendador: sincroniza Distribuição DFe (NF-e e CT-e) de todos os
 # clientes automaticamente, 3x/dia (08h, 12h, 16h — horário de Brasília) ───
 
+def _sync_em_andamento(status_info: dict) -> bool:
+    """'rodando' de verdade, e não um resto de rodada interrompida: a
+    sincronização vive numa thread do servidor, então um deploy/reinício
+    deixa o status preso em 'rodando' e bloquearia todas as próximas. Uma
+    rodada viva atualiza o status a cada lote, então 30 min sem mexer
+    significa que morreu."""
+    if status_info.get("status") != "rodando":
+        return False
+    atualizado_em = status_info.get("atualizado_em")
+    if isinstance(atualizado_em, str):
+        try:
+            atualizado_em = datetime.fromisoformat(atualizado_em)
+        except ValueError:
+            atualizado_em = None
+    if atualizado_em and (datetime.now() - atualizado_em) > timedelta(minutes=30):
+        return False
+    return True
+
+
 def _pode_sincronizar_agora(status_info: dict) -> bool:
     """Evita disparar duas sincronizações simultâneas pro mesmo cliente, e
     evita reinsistir num cliente que a SEFAZ acabou de pausar por limite —
@@ -1501,7 +1520,7 @@ def _pode_sincronizar_agora(status_info: dict) -> bool:
     projeto), então o agendador espera pelo menos 65min antes de tentar de
     novo esse cliente."""
     status = status_info.get("status")
-    if status == "rodando":
+    if _sync_em_andamento(status_info):
         return False
     if status == "limite_sefaz":
         atualizado_em = status_info.get("atualizado_em")
