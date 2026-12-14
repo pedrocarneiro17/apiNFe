@@ -179,6 +179,10 @@ async function atualizarStatus() {
   const data = await resp.json();
   const txt = document.getElementById('status-texto');
   let msg = statusTexto(data.status) + ' ' + (data.docs_processados || 0) + ' documento(s) processados nesta rodada.';
+  if (data.atualizado_em) {
+    const d = new Date(data.atualizado_em);
+    if (!isNaN(d)) msg += ' Última atualização: ' + d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + '.';
+  }
   if (data.erro) msg += ' — ' + data.erro;
   if (txt) txt.textContent = msg;
   return data.status;
