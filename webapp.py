@@ -847,16 +847,30 @@ def inutilizar_numeracao():
 # então sobrevivem a reload de página e a interrupções (retomar é só clicar
 # "Sincronizar" de novo — o cursor de NSU já continua de onde parou).
 
-def _manifestacao_registrada(res_manif: dict, chave: str = "") -> bool:
-    """135 = evento registrado; 573 = duplicidade de evento, ou seja, a
-    Ciência dessa nota JÁ foi registrada antes (ex: antes de um
-    "Ressincronizar do zero", que zera o marcador local, ou por outro
-    sistema). Os dois significam que o XML está liberado. Qualquer outro
-    retorno fica registrado no log com o motivo, em vez de falhar calado."""
-    cstat = res_manif.get("cStat")
-    if cstat not in ("135", "573"):
-        print(f"[manifestacao] {chave} NÃO registrada: [{cstat}] {res_manif.get('xMotivo')}", flush=True)
-    return cstat in ("135", "573")
+def _manifestar_chave(cnpj: str, chave: str, cert_path: str, key_path: str,
+                      chave_privada, certificado) -> tuple:
+    """Manda a Ciência da Operação de uma nota e devolve (ok, motivo).
+    135 = evento registrado; 573 = duplicidade de evento, ou seja, a Ciência
+    JÁ foi registrada antes (ex: antes de um "Ressincronizar do zero", que
+    zera o marcador local, ou por outro sistema) — os dois liberam o XML.
+    Qualquer outra coisa (rejeição da SEFAZ ou exceção) volta como motivo
+    legível, que é gravado na nota pra aparecer na tela."""
+    from fluxo_nfe_api import manifestar_destinatario
+    try:
+        res = manifestar_destinatario(
+            chave=chave, cnpj=cnpj, cert_path=cert_path, key_path=key_path,
+            chave_privada=chave_privada, certificado=certificado,
+            tp_evento="210210",
+        )
+    except Exception as e:
+        motivo = f"erro ao enviar: {e}"
+        print(f"[manifestacao] {chave} falhou: {motivo}", flush=True)
+        return False, motivo
+    if res.get("cStat") in ("135", "573"):
+        return True, ""
+    motivo = f"[{res.get('cStat')}] {res.get('xMotivo', '')}".strip()
+    print(f"[manifestacao] {chave} NÃO registrada: {motivo}", flush=True)
+    return False, motivo
 
 
 def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
@@ -872,17 +886,12 @@ def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
         Roda em toda sincronização, sem precisar zerar o NSU."""
         pendentes = db.listar_dfe_pendentes_manifestacao(cliente_id)
         for chave in pendentes:
-            try:
-                res_manif = manifestar_destinatario(
-                    chave=chave, cnpj=cnpj,
-                    cert_path=cert_path, key_path=key_path,
-                    chave_privada=chave_privada, certificado=certificado,
-                    tp_evento="210210",
-                )
-                if _manifestacao_registrada(res_manif, chave):
-                    db.marcar_dfe_manifestado(cliente_id, chave)
-            except Exception as e:
-                print(f"[distribuicao] {cliente_id} falha ao manifestar {chave}: {e}", flush=True)
+            ok, motivo = _manifestar_chave(cnpj, chave, cert_path, key_path,
+                                           chave_privada, certificado)
+            if ok:
+                db.marcar_dfe_manifestado(cliente_id, chave)
+            else:
+                db.registrar_erro_manifestacao(cliente_id, chave, motivo)
             time.sleep(0.5)
         if pendentes:
             print(f"[distribuicao] {cliente_id} manifestação retentada em {len(pendentes)} nota(s)", flush=True)
@@ -910,17 +919,9 @@ def _sincronizar_dfe_tarefa(cliente_id: str, cnpj: str, uf: str,
                     item["xml_conteudo"] = doc["xml"].decode("utf-8", errors="replace")
 
                 if item["tipo"] == "resumo" and item.get("papel") == "destinatario" and item.get("chave"):
-                    try:
-                        res_manif = manifestar_destinatario(
-                            chave=item["chave"], cnpj=cnpj,
-                            cert_path=cert_path, key_path=key_path,
-                            chave_privada=chave_privada, certificado=certificado,
-                            tp_evento="210210",
-                        )
-                        item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
-                    except Exception as e:
-                        print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
-                        item["manifestado"] = False
+                    item["manifestado"], item["manifest_erro"] = _manifestar_chave(
+                        cnpj, item["chave"], cert_path, key_path,
+                        chave_privada, certificado)
                     time.sleep(0.5)
 
                 db.salvar_dfe_documento(cliente_id, item)
@@ -1034,21 +1035,60 @@ def admin_distribuicao_manifestar():
     except Exception as e:
         return jsonify({"erro": f"Não foi possível abrir o certificado: {e}"}), 400
     try:
-        resultado = manifestar_destinatario(
-            chave=chave, cnpj=cliente["cnpj"],
-            cert_path=cert_path, key_path=key_path,
-            chave_privada=chave_privada, certificado=certificado,
-            tp_evento="210210",
-        )
-    except Exception as e:
-        return jsonify({"erro": str(e)}), 502
+        ok, motivo = _manifestar_chave(cliente["cnpj"], chave, cert_path, key_path,
+                                       chave_privada, certificado)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    if not _manifestacao_registrada(resultado, chave):
-        return jsonify({"erro": f"[{resultado['cStat']}] {resultado['xMotivo']}"}), 502
+    if not ok:
+        db.registrar_erro_manifestacao(cliente_id, chave, motivo)
+        return jsonify({"erro": motivo}), 502
     db.marcar_dfe_manifestado(cliente_id, chave)
     return jsonify({"ok": True})
+
+
+@app.route("/admin/distribuicao/manifestar-pendentes", methods=["POST"])
+@_requer_login
+def admin_distribuicao_manifestar_pendentes():
+    """Manifesta as notas pendentes na hora (sem consultar a fila de NSU da
+    SEFAZ, então não gasta cota de distribuição). Faz um lote por clique pra
+    caber no tempo de resposta e devolve o motivo das que falharem."""
+    LOTE = 30
+    cliente_id = request.form.get("cliente_id", "")
+    cliente = db.carregar_cliente(cliente_id)
+    if not cliente or not cliente.get("caminho_certificado"):
+        return jsonify({"erro": "Emitente não encontrado ou sem certificado."}), 400
+    if db.get_status_sync_dfe(cliente_id).get("status") == "rodando":
+        return jsonify({"erro": "Tem uma sincronização em andamento — espere terminar."}), 409
+
+    from fluxo_nfe_api import _pfx_para_pem
+    import shutil, time
+    try:
+        cert_path, key_path, tmp_dir, chave_privada, certificado = _pfx_para_pem(
+            _resolver_cert(cliente["caminho_certificado"]), cliente.get("senha_certificado", ""))
+    except Exception as e:
+        return jsonify({"erro": f"Não foi possível abrir o certificado: {e}"}), 400
+
+    pendentes = db.listar_dfe_pendentes_manifestacao(cliente_id)
+    manifestadas, falhas, primeiro_erro = 0, 0, ""
+    try:
+        for chave in pendentes[:LOTE]:
+            ok, motivo = _manifestar_chave(cliente["cnpj"], chave, cert_path, key_path,
+                                           chave_privada, certificado)
+            if ok:
+                db.marcar_dfe_manifestado(cliente_id, chave)
+                manifestadas += 1
+            else:
+                db.registrar_erro_manifestacao(cliente_id, chave, motivo)
+                falhas += 1
+                primeiro_erro = primeiro_erro or motivo
+            time.sleep(0.4)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    return jsonify({"ok": True, "tentadas": min(len(pendentes), LOTE),
+                    "manifestadas": manifestadas, "falhas": falhas,
+                    "restantes": max(len(pendentes) - LOTE, 0),
+                    "primeiro_erro": primeiro_erro})
 
 
 @app.route("/admin/distribuicao/verificar-chave", methods=["POST"])
@@ -1140,17 +1180,9 @@ def admin_distribuicao_importar_chave():
             item["xml_conteudo"] = doc["xml"].decode("utf-8", errors="replace")
 
         if item["tipo"] == "resumo" and item.get("papel") == "destinatario" and item.get("chave"):
-            try:
-                res_manif = manifestar_destinatario(
-                    chave=item["chave"], cnpj=cliente["cnpj"],
-                    cert_path=cert_path, key_path=key_path,
-                    chave_privada=chave_privada, certificado=certificado,
-                    tp_evento="210210",
-                )
-                item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
-            except Exception as e:
-                print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
-                item["manifestado"] = False
+            item["manifestado"], item["manifest_erro"] = _manifestar_chave(
+                cliente["cnpj"], item["chave"], cert_path, key_path,
+                chave_privada, certificado)
 
         db.salvar_dfe_documento(cliente_id, item)
     except Exception as e:
@@ -1206,17 +1238,9 @@ def admin_distribuicao_verificar_nsu():
             item["xml_conteudo"] = doc["xml"].decode("utf-8", errors="replace")
 
         if item["tipo"] == "resumo" and item.get("papel") == "destinatario" and item.get("chave"):
-            try:
-                res_manif = manifestar_destinatario(
-                    chave=item["chave"], cnpj=cliente["cnpj"],
-                    cert_path=cert_path, key_path=key_path,
-                    chave_privada=chave_privada, certificado=certificado,
-                    tp_evento="210210",
-                )
-                item["manifestado"] = _manifestacao_registrada(res_manif, item["chave"])
-            except Exception as e:
-                print(f"[manifestacao] {item['chave']} falhou: {e}", flush=True)
-                item["manifestado"] = False
+            item["manifestado"], item["manifest_erro"] = _manifestar_chave(
+                cliente["cnpj"], item["chave"], cert_path, key_path,
+                chave_privada, certificado)
 
         db.salvar_dfe_documento(cliente_id, item)
     except Exception as e:

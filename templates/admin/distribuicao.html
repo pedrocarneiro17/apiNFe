@@ -41,6 +41,10 @@
     <button class="btn btn-outline" onclick="resetar()">
       Ressincronizar do zero
     </button>
+    <button id="btn-manifestar-pend" class="btn btn-outline" onclick="manifestarPendentes()"
+            title="Manda a Ciência das notas pendentes agora, sem consultar a fila da SEFAZ">
+      Manifestar pendentes
+    </button>
     <a class="btn btn-outline" href="/admin/distribuicao/baixar-lote?cliente_id={{ cliente_id }}">
       <i class="ti ti-download"></i> Baixar tudo (ZIP)
     </a>
@@ -117,6 +121,12 @@
                 <button class="btn btn-outline btn-sm" onclick="manifestar('{{ d.chave }}', this)">
                   Manifestar (Ciência)
                 </button>
+                {% if d.manifest_erro %}
+                <div title="{{ d.manifest_erro }}"
+                     style="font-size:.68rem;color:#b91c1c;max-width:240px;margin-top:.25rem;line-height:1.25">
+                  {{ d.manifest_erro }}
+                </div>
+                {% endif %}
               {% endif %}
             {% endif %}
             {% if d.xml_base64 %}
@@ -207,6 +217,29 @@ async function resetar() {
   const fd = new FormData();
   fd.append('cliente_id', CLIENTE_ID);
   await fetch('/admin/distribuicao/resetar', { method: 'POST', body: fd });
+  location.reload();
+}
+
+async function manifestarPendentes() {
+  const btn = document.getElementById('btn-manifestar-pend');
+  btn.disabled = true;
+  const txt = document.getElementById('status-texto');
+  if (txt) txt.textContent = 'Manifestando pendentes (até 30 por clique)…';
+  const fd = new FormData();
+  fd.append('cliente_id', CLIENTE_ID);
+  let data;
+  try {
+    const resp = await fetch('/admin/distribuicao/manifestar-pendentes', { method: 'POST', body: fd });
+    data = JSON.parse(await resp.text());
+  } catch (e) {
+    data = { ok: false, erro: 'Falha na comunicação com o servidor.' };
+  }
+  if (!data.ok) { alert('Erro: ' + (data.erro || 'erro desconhecido')); btn.disabled = false; return; }
+  let msg = data.tentadas + ' tentada(s): ' + data.manifestadas + ' manifestada(s), ' + data.falhas + ' falha(s).';
+  if (data.restantes) msg += '\nAinda restam ' + data.restantes + ' — clique de novo.';
+  if (data.primeiro_erro) msg += '\nMotivo da falha: ' + data.primeiro_erro;
+  if (!data.tentadas) msg = 'Nenhuma nota pendente de manifestação.';
+  alert(msg);
   location.reload();
 }
 

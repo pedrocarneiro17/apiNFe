@@ -266,6 +266,7 @@ def init_db():
         "ALTER TABLE cte_nsu_cursor ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMP DEFAULT NOW()",
         "ALTER TABLE clientes ADD COLUMN IF NOT EXISTS somente_busca BOOLEAN DEFAULT FALSE",
         "ALTER TABLE notas ADD COLUMN IF NOT EXISTS data_emissao DATE",
+        "ALTER TABLE dfe_documentos ADD COLUMN IF NOT EXISTS manifest_erro TEXT DEFAULT ''",
     ]
     with _get_conn() as conn:
         with conn.cursor() as cur:
@@ -508,15 +509,17 @@ def salvar_dfe_documento(cliente_id: str, doc: dict):
                 """INSERT INTO dfe_documentos
                      (cliente_id, nsu, chave, tipo, papel, emitente_cnpj,
                       emitente_nome, data_emissao, valor, situacao,
-                      manifestado, xml_conteudo)
+                      manifestado, xml_conteudo, manifest_erro)
                    VALUES (%(cliente_id)s, %(nsu)s, %(chave)s, %(tipo)s, %(papel)s,
                            %(emitente_cnpj)s, %(emitente_nome)s, %(data_emissao)s,
-                           %(valor)s, %(situacao)s, %(manifestado)s, %(xml_conteudo)s)
+                           %(valor)s, %(situacao)s, %(manifestado)s, %(xml_conteudo)s,
+                           %(manifest_erro)s)
                    ON CONFLICT (cliente_id, nsu) DO UPDATE SET
                      chave = EXCLUDED.chave, tipo = EXCLUDED.tipo, papel = EXCLUDED.papel,
                      emitente_cnpj = EXCLUDED.emitente_cnpj, emitente_nome = EXCLUDED.emitente_nome,
                      data_emissao = EXCLUDED.data_emissao, valor = EXCLUDED.valor,
                      situacao = EXCLUDED.situacao, manifestado = EXCLUDED.manifestado,
+                     manifest_erro = EXCLUDED.manifest_erro,
                      xml_conteudo = CASE WHEN COALESCE(EXCLUDED.xml_conteudo,'')=''
                                           THEN dfe_documentos.xml_conteudo
                                           ELSE EXCLUDED.xml_conteudo END""",
@@ -533,6 +536,7 @@ def salvar_dfe_documento(cliente_id: str, doc: dict):
                     "situacao": doc.get("cSitNFe", ""),
                     "manifestado": bool(doc.get("manifestado", False)),
                     "xml_conteudo": doc.get("xml_conteudo", ""),
+                    "manifest_erro": doc.get("manifest_erro", ""),
                 },
             )
 
@@ -541,8 +545,21 @@ def marcar_dfe_manifestado(cliente_id: str, chave: str):
     with _get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "UPDATE dfe_documentos SET manifestado = TRUE WHERE cliente_id = %s AND chave = %s",
+                "UPDATE dfe_documentos SET manifestado = TRUE, manifest_erro = '' "
+                "WHERE cliente_id = %s AND chave = %s",
                 (cliente_id, chave),
+            )
+
+
+def registrar_erro_manifestacao(cliente_id: str, chave: str, msg: str):
+    """Guarda por que a manifestação dessa nota não foi registrada, pra
+    aparecer na tela em vez de ficar só no log do servidor."""
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE dfe_documentos SET manifest_erro = %s "
+                "WHERE cliente_id = %s AND chave = %s AND manifestado = FALSE",
+                ((msg or "")[:300], cliente_id, chave),
             )
 
 
