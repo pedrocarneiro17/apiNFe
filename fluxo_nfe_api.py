@@ -167,7 +167,7 @@ _URL_DISTRIBUICAO_DFE: dict[str, str] = {
 _CUF_AN = 91
 _URL_MANIFESTACAO_AN: dict[str, str] = {
     "prod": "https://www.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
-    "homo": "https://hom.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "homo": "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
 }
 
 # UF → código IBGE
@@ -720,6 +720,40 @@ def assinar_evento(env_element: etree._Element, chave_privada, certificado) -> e
 _SOAP_NS = "http://www.w3.org/2003/05/soap-envelope"
 
 
+_HOSTS_TLS_SEM_VERIFICAR: set = set()
+
+
+def _post_sefaz(url: str, data: bytes, cert, headers: dict, timeout: int = 30):
+    """POST pra um webservice da SEFAZ. Sempre tenta VERIFICAR o certificado
+    do servidor primeiro. Alguns endereços da SEFAZ (ex: www.nfe.fazenda.gov.br,
+    usado na manifestação do destinatário) entregam uma cadeia ICP-Brasil que
+    o conjunto padrão de CAs do Python não fecha ("unable to get local issuer
+    certificate") e a chamada nunca completa. Só nesse caso, e só pra hosts
+    .gov.br, repete sem verificar o servidor, com aviso no log — nossa
+    identidade continua provada pelo certificado de cliente (mTLS) e o XML
+    segue assinado. Pra voltar a validar sempre, aponte SEFAZ_CA_BUNDLE pra um
+    arquivo .pem com a cadeia ICP-Brasil."""
+    from urllib.parse import urlparse
+    import warnings
+    verify = os.environ.get("SEFAZ_CA_BUNDLE") or True
+    try:
+        return requests.post(url, data=data, cert=cert, headers=headers,
+                             timeout=timeout, verify=verify)
+    except requests.exceptions.SSLError as e:
+        host = urlparse(url).hostname or ""
+        if "CERTIFICATE_VERIFY_FAILED" not in str(e) or not host.endswith(".gov.br"):
+            raise
+        if host not in _HOSTS_TLS_SEM_VERIFICAR:
+            _HOSTS_TLS_SEM_VERIFICAR.add(host)
+            print(f"[nfe] AVISO: a cadeia TLS de {host} não foi validada pelas CAs do "
+                  f"sistema ({str(e)[:120]}); seguindo sem verificar o servidor "
+                  f"(defina SEFAZ_CA_BUNDLE pra validar).", flush=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return requests.post(url, data=data, cert=cert, headers=headers,
+                                 timeout=timeout, verify=False)
+
+
 def _post_com_retry(url: str, data: bytes, cert, headers: dict,
                     timeout: int = 30, tentativas: int = 3):
     """POST com retry só pra falha de CONEXÃO (timeout/DNS/reset) — nunca
@@ -731,7 +765,7 @@ def _post_com_retry(url: str, data: bytes, cert, headers: dict,
     ultimo_erro = None
     for tentativa in range(1, tentativas + 1):
         try:
-            return requests.post(url, data=data, cert=cert, headers=headers, timeout=timeout)
+            return _post_sefaz(url, data, cert, headers, timeout)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             ultimo_erro = e
             print(f"[nfe] falha de conexão (tentativa {tentativa}/{tentativas}): {e}", flush=True)
@@ -773,12 +807,9 @@ def _enviar_soap(url: str, servico: str, cuf: int, xml_inner: str,
     """Envia o envelope SOAP e retorna o XML do corpo da resposta."""
     soap_bytes = _montar_soap(servico, cuf, xml_inner)
     print(f"[nfe] POST {url}", flush=True)
-    resp = requests.post(
-        url,
-        data=soap_bytes,
-        cert=(cert_path, key_path),
-        headers={"Content-Type": "application/soap+xml; charset=utf-8"},
-        timeout=30,
+    resp = _post_sefaz(
+        url, soap_bytes, (cert_path, key_path),
+        {"Content-Type": "application/soap+xml; charset=utf-8"},
     )
     print(f"[nfe] HTTP {resp.status_code}", flush=True)
     resp.raise_for_status()
