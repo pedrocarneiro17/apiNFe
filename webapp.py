@@ -386,11 +386,39 @@ def admin_nota_status(nota_id):
 
 # ── Clientes ──────────────────────────────────────────────────────
 
+def _validade_certificado(cliente: dict) -> dict:
+    """Validade do certificado A1 do emitente, lida do .pfx guardado no
+    banco: {"estado": sem|ok|vence|vencido|erro, "data": "dd/mm/aaaa", "dias": n}.
+    Certificado vencido/revogado faz a SEFAZ responder 403 nas consultas."""
+    if not cliente.get("caminho_certificado"):
+        return {"estado": "sem", "texto": "sem certificado"}
+    dados = db.get_certificado_bytes(cliente["id"])
+    if not dados:
+        return {"estado": "erro", "texto": "arquivo não encontrado"}
+    try:
+        from cryptography.hazmat.primitives.serialization import pkcs12
+        _, cert, _ = pkcs12.load_key_and_certificates(
+            dados, (cliente.get("senha_certificado") or "").encode() or None)
+        fim = getattr(cert, "not_valid_after_utc", None) or \
+            cert.not_valid_after.replace(tzinfo=timezone.utc)
+    except Exception:
+        return {"estado": "erro", "texto": "não abre (senha?)"}
+    dias = (fim - datetime.now(timezone.utc)).days
+    estado = "vencido" if dias < 0 else ("vence" if dias <= 30 else "ok")
+    texto = fim.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y")
+    if estado == "vencido":
+        texto = f"vencido em {texto}"
+    elif estado == "vence":
+        texto = f"vence em {texto} ({dias} d)"
+    return {"estado": estado, "texto": texto, "dias": dias}
+
+
 @app.route("/admin/clientes")
 @_requer_login
 def admin_clientes():
     clientes = db.listar_clientes()
-    return render_template("admin/clientes.html", clientes=clientes)
+    validades = {c["id"]: _validade_certificado(c) for c in clientes}
+    return render_template("admin/clientes.html", clientes=clientes, validades=validades)
 
 
 @app.route("/admin/clientes/salvar", methods=["POST"])

@@ -26,7 +26,7 @@
 <div class="table-wrap">
   <table>
     <thead>
-      <tr><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th></tr>
+      <tr><th>Razão Social</th><th>CNPJ</th><th>UF</th><th>CRT</th><th>Certificado</th></tr>
     </thead>
     <tbody>
       {% for c in clientes %}
@@ -35,9 +35,11 @@
         <td style="font-size:13px;color:var(--muted-fg)">{{ c.cnpj }}</td>
         <td>{{ c.uf }}</td>
         <td>{% if c.somente_busca %}<span style="font-size:11px;background:#e5e7eb;color:#374151;border-radius:4px;padding:1px 6px">só busca</span>{% else %}{{ c.crt }}{% endif %}</td>
+        {% set v = validades[c.id] %}
+        <td style="font-size:12px;white-space:nowrap;color:{% if v.estado in ('vencido','erro') %}#b91c1c{% elif v.estado == 'vence' %}#b45309{% elif v.estado == 'sem' %}var(--muted-fg){% else %}#15803d{% endif %}">{{ v.texto }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="empty">Nenhum emitente cadastrado.</td></tr>
+      <tr><td colspan="5" class="empty">Nenhum emitente cadastrado.</td></tr>
       {% endfor %}
     </tbody>
   </table>
